@@ -46,6 +46,8 @@ def _no_live_model_listing(monkeypatch):
     async def _unavailable(self):
         raise RuntimeError("models.list is not called from tests")
     monkeypatch.setattr(GeminiAiModel, "list_models", _unavailable)
+    monkeypatch.setattr(settings, "AI_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "HIVE_API_KEY", "")
     monkeypatch.setattr(settings, "LITELLM_API_BASE", "")
     monkeypatch.setattr(settings, "LITELLM_MASTER_KEY", "")
     ai_models.reset_catalog()

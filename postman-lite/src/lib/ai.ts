@@ -105,7 +105,7 @@ export function aiIdentityHeaders(base: string): Record<string, string> {
   }
   // The Gemini model picked on another page of this server (course tutor, course admin…), shared by key.
   const model = readJson(`ai.model@${root}`)
-  if (typeof model === 'string' && /^[a-z0-9][a-z0-9.-]{1,62}$/.test(model)) headers['X-AI-Model'] = model
+  if (typeof model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) headers['X-AI-Model'] = model
   return headers
 }
 

@@ -16,7 +16,7 @@
 (function (root) {
   "use strict";
   var W = root.Wiki || (root.Wiki = {});
-  var STATUS_MS = 30000, MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,62}$/;
+  var STATUS_MS = 30000, MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
   function create(opt) {
     opt = opt || {};

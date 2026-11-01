@@ -17,7 +17,7 @@
 
   var LIMITS = { code: 30000, diagnostics: 20, message: 500, stderr: 4000, filename: 200, language: 32, items: 8, summary: 400, title: 120, why: 600, fix: 600, patchLines: 40, replacement: 4000 };
   var CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g;
-  var MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,62}$/;
+  var MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
   var SEVERITIES = { error: 1, warning: 1, note: 1 };
 
   function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }

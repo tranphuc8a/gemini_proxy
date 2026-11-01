@@ -33,7 +33,7 @@ import re
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from src.application.config.config import settings
+from src.application.config.config import selected_ai_provider, settings
 from src.application.exceptions.exceptions import (AppException, BadGatewayError, BadRequestError,
                                                    GatewayTimeoutError)
 from src.application.ports.output.ai_output_port import AiModelOutputPort, AiOutputPort
@@ -76,8 +76,11 @@ def access_mode() -> str:
 
 
 def configured() -> bool:
-    if settings.LITELLM_API_BASE:
-        return bool(settings.LITELLM_MASTER_KEY)
+    provider = selected_ai_provider()
+    if provider == "hive":
+        return bool(settings.HIVE_API_BASE and settings.HIVE_API_KEY)
+    if provider == "litellm":
+        return bool(settings.LITELLM_API_BASE and settings.LITELLM_MASTER_KEY)
     return bool(settings.GEMINI_URL) and bool(settings.GEMINI_API_KEY)
 
 
@@ -295,10 +298,20 @@ class AiUseCase:
         if not provider_authenticated:
             self.check_access(caller)
         if provider_authenticated:
-            if not settings.LITELLM_API_BASE:
-                raise _error(503, "LiteLLM chưa được cấu hình", "ai_unconfigured")
+            provider = selected_ai_provider()
+            provider_ready = (
+                bool(settings.HIVE_API_BASE) if provider == "hive"
+                else bool(settings.LITELLM_API_BASE) if provider == "litellm"
+                else False
+            )
+            if not provider_ready:
+                raise _error(503, "Provider API key chưa được cấu hình", "ai_unconfigured")
         elif not configured():
-            if settings.LITELLM_API_BASE:
+            provider = selected_ai_provider()
+            if provider == "hive":
+                raise _error(503, "Máy chủ chưa cấu hình Hive (HIVE_API_BASE, HIVE_API_KEY)",
+                             "ai_unconfigured")
+            if provider == "litellm":
                 raise _error(503, "Máy chủ chưa cấu hình LiteLLM (LITELLM_API_BASE, LITELLM_MASTER_KEY)",
                              "ai_unconfigured")
             raise _error(503, "Máy chủ chưa cấu hình Gemini (GEMINI_URL, GEMINI_API_KEY)", "ai_unconfigured")

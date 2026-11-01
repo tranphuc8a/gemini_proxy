@@ -289,9 +289,9 @@ describe('models', () => {
   it('remembers the pick under the key every page of this server shares', () => {
     const client = createAiClient(BASE);
     expect(client.chosenModel()).toBe('');
-    client.chooseModel('gemini-3.8-flash');
-    expect(JSON.parse(localStorage.getItem(aiModelKey(ROOT)) ?? 'null')).toBe('gemini-3.8-flash');
-    expect(client.chosenModel()).toBe('gemini-3.8-flash');
+    client.chooseModel('deepseek-ai/deepseek-v4.1-flash-1017');
+    expect(JSON.parse(localStorage.getItem(aiModelKey(ROOT)) ?? 'null')).toBe('deepseek-ai/deepseek-v4.1-flash-1017');
+    expect(client.chosenModel()).toBe('deepseek-ai/deepseek-v4.1-flash-1017');
     client.chooseModel('');
     expect(localStorage.getItem(aiModelKey(ROOT))).toBeNull();
     store(aiModelKey(ROOT), 'not a model!');

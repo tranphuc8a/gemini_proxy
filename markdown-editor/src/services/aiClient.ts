@@ -83,7 +83,7 @@ export class AiError extends Error {
 
 /** Longest text POST /ai/markdown accepts — keep equal to TEXT_CHARS in ai_markdown_usecase.py. */
 export const FORMAT_MAX_CHARS = 20_000
-const MODEL_ID = /^[a-z0-9][a-z0-9.-]{1,62}$/
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/
 
 /** The absolute API root the identity keys are filed under, e.g. "https://host/api/v1". */
 export function aiRoot(): string {

@@ -14,7 +14,7 @@
                         (data.code của máy chủ, "mang" khi không tới được) và .status
      .oMa(xong, lopNut) ô nhập mã truy cập AI: POST /ai/session rồi cất token trên
                         máy; xong() khi mở khoá được
-     .model() / .datModel(id)  model Gemini người dùng chọn ("" = mặc định của máy
+     .model() / .datModel(id)  model AI người dùng chọn ("" = mặc định của máy
                         chủ) — cất theo gốc API, DÙNG CHUNG cho mọi trang/ứng dụng
                         của máy chủ đó; gửi kèm mọi lời gọi qua header X-AI-Model
      .dsModel(moi)      GET /ai/models — danh sách model (mới nhất trước), mỗi model
@@ -42,7 +42,7 @@
     var KHOA_QL = "qlkh.phien@" + du + ".token", KHOA_AI = "ai.phien@" + du, KHOA_MODEL = "ai.model@" + du;
     var trangThai = null, dsModel = null;
 
-    function model() { var m = docLS(KHOA_MODEL); return typeof m === "string" && /^[a-z0-9][a-z0-9.\-]{1,62}$/.test(m) ? m : ""; }
+    function model() { var m = docLS(KHOA_MODEL); return typeof m === "string" && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(m) ? m : ""; }
     function datModel(id) {
       ghiLS(KHOA_MODEL, id || null);
       try { window.dispatchEvent(new CustomEvent("ai-model", { detail: { model: id || "" } })); } catch (e) {}

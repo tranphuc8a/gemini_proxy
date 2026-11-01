@@ -84,12 +84,14 @@ request limit), and the `Courses` views in `/admin`. Bundles (file backups) are 
 
 The chat (`/gemini/*`) and every AI feature spend the same guarded model quota.
 By default, they use the direct Gemini endpoint (`GEMINI_URL` + `GEMINI_API_KEY`).
-When `LITELLM_API_BASE` is set, both use the LiteLLM OpenAI-compatible API instead,
-authenticated server-to-server with `Authorization: Bearer <LITELLM_MASTER_KEY>`.
-`AI_MODEL` and `AI_MODELS` use the model aliases declared by the proxy, so the
-same API can route Gemini, OpenAI, Claude, DeepSeek, Hive, and other configured
-providers without changing app features. They go through one door
-(`src/application/usecases/ai_usecase.py`):
+Set `AI_PROVIDER=hive` to call Hive's OpenAI-compatible API directly from FastAPI;
+no separate LiteLLM server or port 4000 is needed. Alternatively, set
+`AI_PROVIDER=litellm` to use a running LiteLLM proxy, or leave `AI_PROVIDER=auto`
+for the existing automatic Gemini/LiteLLM selection.
+In LiteLLM proxy mode, `AI_MODEL` and `AI_MODELS` use the model aliases declared
+by the proxy. In direct Hive mode, use Hive model keys such as
+`deepseek-ai/deepseek-v4.1-flash-1017`. The existing provider integration can
+route model calls through one door (`src/application/usecases/ai_usecase.py`):
 
 | Rule | Setting |
 |---|---|
@@ -100,7 +102,33 @@ providers without changing app features. They go through one door
 | Default model of the AI features and the chat (a caller may pick another with `X-AI-Model`; see `GET /ai/models`) | `AI_MODEL` (default `gemini-3.5-flash`), `AI_TIMEOUT_SECONDS` |
 | Models a caller may pick: empty = the configured provider's live model list (text models, cached `AI_MODELS_TTL_SECONDS`); a comma-separated list pins it | `AI_MODELS`, `AI_MODELS_TTL_SECONDS` |
 
-### LiteLLM proxy and Hive
+### Direct Hive (no LiteLLM proxy process)
+
+The backend can send OpenAI-compatible Chat Completions requests straight to Hive.
+Set the following in the FastAPI environment; keep the Hive secret server-side:
+
+```dotenv
+AI_PROVIDER=hive
+HIVE_API_BASE=https://api-cdn.thehive.ai/api/v3
+HIVE_API_KEY=<your Hive Secret Key>
+LITELLM_MASTER_KEY=<private key Cline uses to authenticate with FastAPI>
+AI_MODEL=deepseek-ai/deepseek-v4.1-flash-1017
+AI_MODELS=deepseek-ai/deepseek-v4.1-flash-1017
+LITELLM_API_BASE=
+```
+
+Hive's documented model key is `deepseek-ai/deepseek-v4.1-flash-1017`. The
+backend posts to `/api/v3/chat/completions` with `Authorization: Bearer <HIVE_API_KEY>`.
+The Hive catalog is configured through `AI_MODELS` because this API integration
+does not depend on a LiteLLM `/models` endpoint. Cline/MCP requests can use a
+Bearer token matching `LITELLM_MASTER_KEY`; FastAPI authenticates that key and
+uses the server-side `HIVE_API_KEY` for the upstream request. The Hive key is
+never sent to Cline or forwarded from its Bearer token. The adapter sends Hive's
+`max_completion_tokens` parameter and omits LiteLLM-only JSON response-format
+options. LiteLLM virtual-key creation and budget management require a LiteLLM
+Proxy and are unavailable in direct Hive mode.
+
+### Optional LiteLLM proxy and Hive
 
 `litellm-hive.yaml` is a ready-to-run LiteLLM proxy config for the Hive
 DeepSeek model. Install LiteLLM in the proxy's own environment (`pip install
@@ -117,9 +145,11 @@ before starting it; LiteLLM uses this database to create and enforce virtual
 keys. Keep the proxy's database URL, `HIVE_API_KEY`, and master key on the
 server only.
 
-Set the matching values in the FastAPI environment:
+To run a separate LiteLLM proxy instead, set the matching values in the FastAPI
+environment and choose `AI_PROVIDER=litellm`:
 
 ```dotenv
+AI_PROVIDER=litellm
 LITELLM_API_BASE=http://127.0.0.1:4000/v1
 LITELLM_MASTER_KEY=<the same secret used by the LiteLLM proxy>
 AI_MODEL=hive-deepseek-v4.1-flash-1017
@@ -133,20 +163,43 @@ existing direct-Gemini behavior.
 
 ### LiteLLM Studio and MCP
 
-Open **LiteLLM Studio** from the webapp portal to use a personal LiteLLM virtual
-key, select an allowed model, and chat. The key stays in the tab by default;
-the optional remember setting stores it in browser local storage. The
-administrator panel uses the existing `COURSE_ADMIN_KEY` login to issue keys
-restricted to selected models, duration, and optional budget. A newly issued
-key is displayed only once. Never put `LITELLM_MASTER_KEY` in a browser or MCP
-client.
+Open **LiteLLM Studio** from the webapp portal to select a model and chat. In
+`AI_PROVIDER=litellm` mode, enter a LiteLLM virtual key; in `AI_PROVIDER=hive`
+mode, enter the FastAPI `LITELLM_MASTER_KEY` (not the Hive key). The key stays
+in the tab by default; the optional remember setting stores it in browser local
+storage. The administrator panel can issue restricted, budgeted keys only when
+a LiteLLM Proxy with a persistent database is configured.
 
 For an MCP client, use the backend endpoint `<API_BASE>/mcp` (for example,
 `https://api.example.com/api/v1/mcp`) and set `Authorization: Bearer
-<LITELLM_VIRTUAL_KEY>`. The endpoint implements MCP Streamable HTTP with
-`list_models` and `chat` tools; GET/SSE streaming is not enabled. Set
-`FRONTEND_ALLOWED_ORIGINS` to the exact browser origins that should be allowed
-to call the endpoint.
+<LITELLM_VIRTUAL_KEY>`. The endpoint implements stateless MCP Streamable HTTP
+(`2025-06-18`) with `list_models` and `chat` tools. Clients must send both
+`application/json` and `text/event-stream` in `Accept`, and include
+`MCP-Protocol-Version: 2025-06-18` after initialization. GET/SSE streaming is
+not enabled. Set `FRONTEND_ALLOWED_ORIGINS` to the exact browser origins that
+should be allowed to call the endpoint.
+
+For Cline's **LiteLLM model provider**, use that same base URL as the provider
+base (for a local FastAPI with an empty `API_PREFIX`:
+`http://localhost:6789/mcp`). In direct Hive mode, enter the FastAPI
+`LITELLM_MASTER_KEY`, not the Hive key. In `AI_PROVIDER=litellm` mode, use a
+LiteLLM virtual key. The backend authenticates Cline's key and uses its private
+`HIVE_API_KEY` for Hive requests. The compatibility routes provide LiteLLM model
+metadata at `/v1/model/info` and `/model/info`, and OpenAI Chat Completions at
+`/v1/chat/completions` and `/chat/completions`, relative to that base URL. This
+is separate from MCP JSON-RPC `POST /mcp`; both protocols authenticate each
+request using the key for the selected provider mode. The Cline Chat
+Completions routes pass OpenAI function `tools` and `tool_choice` through to the
+selected provider and return structured `tool_calls`, including tool results
+from the next conversation turn. Cline executes the tools; the backend does not
+interpret text that merely resembles a tool call. The selected model must
+support OpenAI-compatible function calling for this behavior.
+
+The FastAPI Swagger UI (`<API_BASE>/docs`) documents the `LiteLLMVirtualKey`
+HTTP bearer scheme for `/litellm/models`, `/litellm/chat`, and `/mcp`. In direct
+Hive mode, enter `LITELLM_MASTER_KEY`; FastAPI checks it and does not send it to
+Hive. In LiteLLM proxy mode, enter a virtual key. Administrative key issuance
+continues to use the existing course-admin authentication.
 
 Requests and tokens are booked per day and feature (table `ai_usage`; chat
 tokens are estimates), and answers that depend only on their inputs are cached

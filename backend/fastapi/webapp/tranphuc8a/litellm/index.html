@@ -17,11 +17,11 @@
       <nav class="nav" aria-label="Điều hướng">
         <button class="nav-item active" data-page="chat"><span>✳</span> Chat playground</button>
         <button class="nav-item" data-page="mcp"><span>⌘</span> MCP server</button>
-        <button class="nav-item" data-page="keys"><span>◈</span> Cấp virtual key</button>
+        <button class="nav-item" id="nav-keys" data-page="keys"><span>◈</span> Quản lý key</button>
       </nav>
       <div class="side-bottom">
         <div class="secure-dot"></div>
-        <span>Khóa được giữ riêng<br><small>Không lưu trên máy chủ</small></span>
+        <span>Khóa Hive ở máy chủ<br><small>Không gửi về trình duyệt</small></span>
       </div>
     </aside>
     <main class="main">
@@ -37,29 +37,35 @@
         <div class="chat-layout">
           <section class="panel connection">
             <div class="panel-heading">
-              <div><span class="icon-box violet">⌁</span><div><h2>Kết nối LiteLLM</h2><p>Nhập virtual key của riêng bạn</p></div></div>
+              <div><span class="icon-box violet">⌁</span><div><h2>Kết nối model provider</h2><p id="connection-subtitle">Kết nối an toàn đến gateway của bạn</p></div></div>
             </div>
             <label for="api-base">Địa chỉ API</label>
             <input id="api-base" type="url" autocomplete="url" placeholder="https://api.example.com/api/v1">
-            <p class="help">Được cấu hình sẵn khi mở trang từ máy chủ.</p>
-            <label for="user-key">LiteLLM virtual key</label>
-            <div class="input-action"><input id="user-key" type="password" autocomplete="off" placeholder="sk-••••••••••••"><button class="icon-button" type="button" id="toggle-key" aria-label="Hiện hoặc ẩn token">◉</button></div>
-            <label class="check-row"><input id="remember-key" type="checkbox"> Nhớ trên thiết bị này <span>Không khuyến nghị trên máy dùng chung</span></label>
-            <button class="button secondary full" id="connect-button" type="button">Kết nối & tải model</button>
-            <div class="connection-note" id="connection-note" role="status">Token chỉ gửi qua HTTPS đến máy chủ đã nhập. Không gửi token vào URL.</div>
+            <p class="help">Địa chỉ backend FastAPI. Tự điền khi mở Studio từ máy chủ.</p>
+            <div class="provider-callout" id="provider-callout" hidden>
+              <span class="provider-callout-dot"></span>
+              <div><strong id="provider-mode-title">Đang kiểm tra provider…</strong><p id="provider-mode-description"></p></div>
+            </div>
+            <label for="user-key" id="user-key-label">Provider key</label>
+            <div class="input-action"><input id="user-key" type="password" autocomplete="off" placeholder="Nhập khóa để kết nối"><button class="icon-button" type="button" id="toggle-key" aria-label="Hiện hoặc ẩn khóa" aria-pressed="false">◉</button></div>
+            <p class="help" id="user-key-help">Khóa chỉ được gửi đến backend đã cấu hình.</p>
+            <label class="check-row"><input id="remember-key" type="checkbox"> Nhớ khóa trên thiết bị này <span>Chỉ bật trên thiết bị cá nhân</span></label>
+            <div class="connection-actions"><button class="button secondary full" id="connect-button" type="button">Kết nối & tải model</button><button class="text-button clear-credential" id="clear-credential" type="button">Xóa khóa đã lưu</button></div>
+            <div class="connection-note" id="connection-note" role="status" aria-live="polite">Khóa chỉ gửi qua HTTPS đến backend. Không gửi khóa trong URL.</div>
           </section>
 
           <section class="panel chat-panel">
             <div class="chat-toolbar">
               <div class="model-control"><label for="model-select">MODEL</label><select id="model-select" disabled><option>Nhập token để tải danh sách</option></select></div>
-              <span class="provider-pill" id="provider-pill">Chưa chọn model</span>
+              <span class="provider-pill" id="provider-pill" aria-live="polite">Chưa chọn model</span>
+              <span class="model-count" id="model-count" hidden></span>
               <button class="icon-button clear-button" id="clear-chat" type="button" title="Xóa hội thoại" aria-label="Xóa hội thoại">↺</button>
             </div>
             <div class="messages" id="messages" aria-live="polite">
               <div class="welcome" id="welcome">
                 <span class="welcome-mark">✳</span>
                 <h2>Một không gian cho mọi model</h2>
-                <p>Kết nối bằng virtual key để trò chuyện với các model được cấp quyền — Gemini, GPT, Claude, DeepSeek và nhiều model khác.</p>
+                <p>Kết nối gateway của bạn để trò chuyện với các model được cấp quyền — Gemini, GPT, Claude, DeepSeek và nhiều model khác.</p>
               </div>
             </div>
             <form class="composer" id="chat-form">
@@ -73,7 +79,7 @@
 
       <section class="page" id="page-mcp" hidden>
         <div class="intro-card">
-          <div class="intro-copy"><span class="icon-box green">⌘</span><p class="eyebrow">MODEL CONTEXT PROTOCOL</p><h2>Kết nối LiteLLM với MCP client</h2><p>Endpoint Streamable HTTP cung cấp công cụ liệt kê model và chat. Mỗi client xác thực bằng LiteLLM virtual key riêng; giới hạn quyền và ngân sách do LiteLLM áp dụng.</p></div>
+          <div class="intro-copy"><span class="icon-box green">⌘</span><p class="eyebrow">MODEL CONTEXT PROTOCOL</p><h2>Kết nối gateway với MCP client</h2><p>Endpoint Streamable HTTP cung cấp công cụ liệt kê model và chat. Trong chế độ Hive trực tiếp, dùng master key của FastAPI; Hive key vẫn chỉ ở máy chủ.</p></div>
           <div class="mcp-address"><span>SERVER ENDPOINT</span><code id="mcp-url">—</code><button class="button secondary" id="copy-url" type="button">Sao chép địa chỉ</button></div>
         </div>
         <section class="panel mcp-tools">
@@ -82,9 +88,9 @@
           <div class="tool-row"><code>chat</code><span>Gửi prompt đến model được chọn; tối đa 12.000 ký tự.</span></div>
         </section>
         <section class="panel config-panel">
-          <div class="panel-heading"><div><span class="icon-box amber">{ }</span><div><h2>Cấu hình client</h2><p>Thay YOUR_LITELLM_VIRTUAL_KEY bằng token của riêng bạn.</p></div></div><button class="button secondary" id="copy-config" type="button">Sao chép JSON</button></div>
+          <div class="panel-heading"><div><span class="icon-box amber">{ }</span><div><h2>Cấu hình client</h2><p id="mcp-key-hint">Dùng khóa xác thực của chế độ provider đang hoạt động.</p></div></div><button class="button secondary" id="copy-config" type="button">Sao chép JSON</button></div>
           <pre><code id="mcp-config"></code></pre>
-          <p class="help">Không dán master key vào client. MCP endpoint chỉ nhận virtual key; kết nối yêu cầu HTTPS khi dùng từ xa.</p>
+          <p class="help" id="mcp-security-hint">Không bao giờ đưa Hive API key vào client. Kết nối từ xa cần HTTPS.</p>
         </section>
       </section>
 
@@ -96,6 +102,10 @@
           <div class="panel-heading"><div><span class="icon-box violet">⌑</span><div><h2>Mở khóa quản trị</h2><p>Dùng khóa quản trị khóa học để tạo phiên tạm trên trình duyệt này.</p></div></div></div>
           <div class="admin-login-row"><label class="sr-only" for="admin-key">Khóa quản trị</label><input id="admin-key" type="password" autocomplete="off" placeholder="Khóa quản trị"><button class="button primary" id="admin-login-button" type="button">Đăng nhập</button></div>
           <p class="help" id="admin-message" role="status">Khóa quản trị không được lưu; phiên chỉ giữ trong session của tab này.</p>
+        </section>
+        <section class="panel admin-panel provider-callout-card" id="key-proxy-notice" hidden>
+          <span class="icon-box amber">◈</span>
+          <div><h2 id="key-proxy-title">Quản lý virtual key cần LiteLLM Proxy</h2><p id="key-proxy-description">Gateway Hive trực tiếp chỉ dùng master key của FastAPI. Để cấp key riêng theo model, thời hạn hoặc ngân sách, hãy chuyển sang LiteLLM Proxy có cơ sở dữ liệu.</p></div>
         </section>
         <section class="panel admin-panel" id="key-manager" hidden>
           <div class="panel-heading"><div><span class="icon-box green">+</span><div><h2>Tạo virtual key</h2><p>Giới hạn quyền model, thời hạn và ngân sách chi tiêu.</p></div></div><button class="text-button" id="admin-logout" type="button">Khóa lại</button></div>

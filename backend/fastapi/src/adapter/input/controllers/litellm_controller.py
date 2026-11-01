@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.adapter.factory.litellm_factory import get_litellm_admin_client, get_litellm_user_ai
 from src.adapter.input.controllers.admin_auth import require_admin
 from src.adapter.output.litellm.litellm_adapter import LiteLLMClient, LiteLLMClientError
-from src.application.config.config import settings
+from src.application.config.config import selected_ai_provider, settings
 from src.application.exceptions.exceptions import AppException, BadRequestError, BadGatewayError
 from src.application.usecases.ai_usecase import AiUseCase
 from src.domain.models.ai_domain import AiCaller
@@ -22,6 +22,9 @@ NO_STORE = {"Cache-Control": "no-store"}
 
 
 def _raise_client_error(exc: LiteLLMClientError) -> None:
+    if exc.configuration_error:
+        raise AppException(message=str(exc), status_code=503, code="ai_unconfigured",
+                           payload={"code": "ai_unconfigured"}) from exc
     if exc.status_code in (401, 403):
         raise AppException(message="LiteLLM virtual key không hợp lệ hoặc không được phép",
                            status_code=exc.status_code, code="litellm_key_rejected",
@@ -62,7 +65,43 @@ class CreateVirtualKey(BaseModel):
         return self
 
 
-@router.get("/models", summary="Models allowed for the caller's LiteLLM virtual key")
+@router.get("/provider", summary="Public provider mode and connection guidance")
+async def provider_info():
+    provider = selected_ai_provider()
+    details = {
+        "hive": {
+            "name": "Hive",
+            "credentialLabel": "LiteLLM master key",
+            "credentialPlaceholder": "Nhập LITELLM_MASTER_KEY",
+            "credentialHelp": ("Dùng LITELLM_MASTER_KEY của FastAPI. Hive API key chỉ nằm trên máy chủ "
+                               "và không được gửi từ trình duyệt."),
+            "virtualKeys": False,
+            "available": bool(settings.HIVE_API_BASE and settings.HIVE_API_KEY),
+        },
+        "litellm": {
+            "name": "LiteLLM Proxy",
+            "credentialLabel": "LiteLLM virtual key",
+            "credentialPlaceholder": "sk-…",
+            "credentialHelp": "Dùng virtual key được cấp bởi LiteLLM Proxy.",
+            "virtualKeys": True,
+            "available": bool(settings.LITELLM_API_BASE),
+        },
+        "gemini": {
+            "name": "Gemini",
+            "credentialLabel": "Provider key",
+            "credentialPlaceholder": "Provider gateway chưa được bật",
+            "credentialHelp": "Cline Studio cần cấu hình Hive trực tiếp hoặc LiteLLM Proxy.",
+            "virtualKeys": False,
+            "available": False,
+        },
+    }[provider]
+    return JSONResponse(
+        {"provider": provider, **details},
+        headers=NO_STORE,
+    )
+
+
+@router.get("/models", summary="Models allowed for the caller's provider key")
 async def user_models(uc: AiUseCase = Depends(get_litellm_user_ai)):
     return JSONResponse({"models": await uc.model.list_models()}, headers=NO_STORE)
 

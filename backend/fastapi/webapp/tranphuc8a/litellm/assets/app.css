@@ -44,6 +44,7 @@ button { cursor: pointer; }
 .nav-item span { width: 19px; color: currentColor; font-size: 17px; text-align: center; }
 .nav-item:hover { background: var(--panel-soft); color: var(--text); }
 .nav-item.active { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+.nav-item:disabled { opacity: .55; cursor: help; }
 .side-bottom { display: flex; align-items: center; gap: 10px; margin: auto 6px 0; padding: 13px 9px; border-top: 1px solid var(--border); font-size: 12px; font-weight: 650; line-height: 1.5; }
 .side-bottom small { font-size: 11px; color: var(--muted); font-weight: 450; }
 .secure-dot, .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; }
@@ -72,8 +73,15 @@ input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--bor
 input, select { height: 42px; padding: 0 11px; }
 textarea { padding: 12px 13px; resize: vertical; line-height: 1.5; }
 input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent); }
+button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 48%, transparent); outline-offset: 2px; }
 input::placeholder, textarea::placeholder { color: #929bad; }
 .help { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.provider-callout { display: flex; align-items: flex-start; gap: 10px; margin-top: 15px; padding: 12px; border: 1px solid color-mix(in srgb, var(--green) 38%, var(--border)); border-radius: 11px; background: color-mix(in srgb, var(--green) 7%, var(--panel)); }
+.provider-callout-dot { width: 9px; height: 9px; margin-top: 4px; flex: 0 0 auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 14%, transparent); }
+.provider-callout strong { display: block; font-size: 11px; }
+.provider-callout p { margin: 4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.provider-callout-unavailable { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: color-mix(in srgb, var(--danger) 7%, var(--panel)); }
+.provider-callout-unavailable .provider-callout-dot { background: var(--danger); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 14%, transparent); }
 .input-action { position: relative; }
 .input-action input { padding-right: 45px; }
 .icon-button { border: 0; background: transparent; color: var(--muted); border-radius: 8px; min-width: 36px; min-height: 36px; font-size: 16px; }
@@ -89,6 +97,8 @@ input::placeholder, textarea::placeholder { color: #929bad; }
 .primary:hover:not(:disabled) { background: var(--primary-dark); }
 .secondary { background: var(--panel-soft); border-color: var(--border); color: var(--text); }
 .full { width: 100%; }
+.connection-actions { display: grid; gap: 5px; }
+.clear-credential { min-height: 36px; }
 .connection-note { margin-top: 13px; padding: 10px; border-radius: 9px; color: var(--muted); background: var(--panel-soft); font-size: 10px; line-height: 1.5; }
 .connection-note.error { color: var(--danger); }
 .connection-note.success { color: var(--green); }
@@ -98,6 +108,7 @@ input::placeholder, textarea::placeholder { color: #929bad; }
 .model-control label { margin: 0 0 4px 2px; color: var(--muted); font-size: 9px; letter-spacing: .9px; }
 .model-control select { height: 34px; font-weight: 650; border: 0; background: var(--panel-soft); }
 .provider-pill { white-space: nowrap; padding: 6px 9px; border-radius: 20px; background: var(--panel-soft); color: var(--muted); font-size: 10px; font-weight: 650; }
+.model-count { white-space: nowrap; color: var(--muted); font-size: 10px; }
 .clear-button { margin-left: auto; }
 .messages { min-height: 300px; flex: 1; padding: 22px clamp(14px, 4vw, 50px); overflow: auto; display: flex; flex-direction: column; gap: 16px; }
 .welcome { margin: auto; max-width: 420px; text-align: center; padding: 20px 8px; }
@@ -129,6 +140,10 @@ input::placeholder, textarea::placeholder { color: #929bad; }
 .config-panel pre code { white-space: pre; }
 .admin-intro { display: block; }
 .admin-intro .intro-copy > p:last-child { max-width: 800px; }
+.provider-callout-card { display: flex; align-items: flex-start; gap: 13px; }
+.provider-callout-card .icon-box { flex: 0 0 auto; }
+.provider-callout-card h2 { margin: 2px 0 6px; font-size: 15px; }
+.provider-callout-card p { margin: 0; color: var(--muted); line-height: 1.6; font-size: 12px; }
 .admin-login-row { display: flex; gap: 10px; max-width: 600px; }
 .admin-login-row input { flex: 1; }
 .text-button { border: 0; background: transparent; padding: 7px; color: var(--primary); font-size: 11px; font-weight: 650; }

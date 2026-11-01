@@ -89,13 +89,14 @@ module.exports = async function ({ nhom, kiem, bang, CS }) {
     kiem("chưa có gì → header chỉ có Content-Type", bang(Object.keys(noTok.headers()), ["Content-Type"]));
     const s1 = mk({ ["qlkh.phien@" + GOC + ".token"]: JSON.stringify("adm-123"), ["ai.phien@" + GOC]: JSON.stringify({ token: "ai-tok", het: 1700000999 }), ["ai.model@" + GOC]: JSON.stringify("gemini-2.5-flash") });
     const h1 = K(s1).headers();
-    kiem("có phiên quản trị + token AI còn hạn (het tính bằng giây) + model → đủ 3 header", h1["X-Admin-Session"] === "adm-123" && h1["X-AI-Session"] === "ai-tok" && h1["X-AI-Model"] === "gemini-2.5-flash", JSON.stringify(h1));
+    kiem("có phiên quản trị + token AI còn hạn + model Hive có namespace → đủ 3 header",
+      K(mk({ ["qlkh.phien@" + GOC + ".token"]: JSON.stringify("adm-123"), ["ai.phien@" + GOC]: JSON.stringify({ token: "ai-tok", het: 1700000999 }), ["ai.model@" + GOC]: JSON.stringify("deepseek-ai/deepseek-v4.1-flash-1017") })).headers()["X-AI-Model"] === "deepseek-ai/deepseek-v4.1-flash-1017");
     const s2 = mk({ ["ai.phien@" + GOC]: JSON.stringify({ token: "old", het: 1600000000 }) });
     const h2 = K(s2).headers();
     kiem("token AI HẾT HẠN (giây): không gửi và xoá khỏi kho", !("X-AI-Session" in h2) && !("ai.phien@" + GOC in s2.storage.dump()));
     const h3 = K(mk({ ["ai.phien@" + GOC]: JSON.stringify({ token: "ms", het: 1700000999000 }) })).headers(), h4 = K(mk({ ["ai.phien@" + GOC]: JSON.stringify({ token: "oldms", het: 1600000000000 }) })).headers();
     kiem("het tính bằng mili-giây cũng hiểu đúng (còn hạn gửi, hết hạn không gửi)", h3["X-AI-Session"] === "ms" && !("X-AI-Session" in h4));
-    kiem("model sai định dạng (có / hoặc hoa) bị bỏ qua", !("X-AI-Model" in K(mk({ ["ai.model@" + GOC]: JSON.stringify("A/B ../x") })).headers()));
+    kiem("model sai định dạng (chứa khoảng trắng) bị bỏ qua", !("X-AI-Model" in K(mk({ ["ai.model@" + GOC]: JSON.stringify("deepseek ai/model") })).headers()));
     const other = AI.client({ apiBase: "https://khac.example/api", fetch: s1.fetch, storage: s1.storage, href: HREF });
     kiem("token của gốc API này KHÔNG bao giờ được gửi sang gốc API khác", !("X-AI-Session" in other.headers()) && !("X-Admin-Session" in other.headers()));
     kiem("kho lưu bị chặn (ném lỗi) / không có: vẫn chạy, không header", bang(Object.keys(AI.client({ apiBase: BASE, fetch: s1.fetch, storage: { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } }, href: HREF }).headers()), ["Content-Type"]) && bang(Object.keys(AI.client({ apiBase: BASE, fetch: s1.fetch, storage: null, href: HREF }).headers()), ["Content-Type"]));

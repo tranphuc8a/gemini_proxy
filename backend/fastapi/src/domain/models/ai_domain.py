@@ -7,9 +7,9 @@ These types are what the guard in front of that quota reasons about.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AiCaller(BaseModel):
@@ -30,6 +30,7 @@ class AiCompletion(BaseModel):
     """One model answer and what it cost."""
 
     text: str = ""
+    tool_calls: List[Dict[str, Any]] = Field(default_factory=list)
     prompt_tokens: int = 0
     output_tokens: int = 0
     finish_reason: str = ""

@@ -5,8 +5,10 @@
   var config = window.__WEBAPP_CONFIG__ || {};
   var baseKey = "litellm.studio@" + location.origin + location.pathname;
   var apiBase = L.normalizeBase(config.apiBase || "");
+  var apiConfigured = Object.prototype.hasOwnProperty.call(config, "apiBase");
   var models = [];
   var messages = [];
+  var providerInfo = { provider: "unknown", name: "Provider", available: false, virtualKeys: false };
   var currentUserKey = "";
   var currentAdminToken = "";
   var busy = false;
@@ -62,8 +64,36 @@
   }
   function setApiBase(value) {
     apiBase = L.normalizeBase(value);
+    apiConfigured = apiConfigured || !!apiBase;
     safeStorage("session", baseKey + ".api-base", apiBase);
     refreshMcpConfig();
+  }
+  function applyProviderInfo(info) {
+    providerInfo = info;
+    $("provider-callout").hidden = false;
+    $("provider-mode-title").textContent = info.provider === "hive" ?
+      "Hive trực tiếp · không cần LiteLLM Proxy" : info.name;
+    $("provider-mode-description").textContent = info.credentialHelp;
+    $("connection-subtitle").textContent = info.provider === "hive" ?
+      "FastAPI chuyển tiếp đến Hive; khóa Hive luôn ở máy chủ." :
+      "Xác thực theo chế độ provider đang chạy trên máy chủ.";
+    $("user-key-label").textContent = info.credentialLabel;
+    $("user-key").placeholder = info.credentialPlaceholder;
+    $("user-key-help").textContent = info.credentialHelp;
+    $("key-proxy-notice").hidden = !!info.virtualKeys;
+    $("admin-login").hidden = !info.virtualKeys;
+    $("key-manager").hidden = true;
+    $("nav-keys").disabled = false;
+    $("nav-keys").title = info.virtualKeys ? "" : "Cấp virtual key cần LiteLLM Proxy";
+    $("provider-callout").classList.toggle("provider-callout-unavailable", !info.available);
+    refreshMcpConfig();
+  }
+  function loadProviderInfo() {
+    if (!apiConfigured) return Promise.reject(new Error("Nhập địa chỉ backend FastAPI để tải cấu hình provider."));
+    return request("litellm/provider").then(function (info) {
+      applyProviderInfo(info);
+      return info;
+    });
   }
   function setConnected(connected) {
     $("send-button").disabled = !connected || busy;
@@ -76,19 +106,29 @@
       return item && typeof item.id === "string" && item.id.length <= 128;
     });
     var select = $("model-select");
+    var previousModel = select.value || safeStorage("session", baseKey + ".model");
     select.replaceChildren();
     if (!models.length) {
       select.add(new Option("Không có model được cấp quyền", ""));
       $("provider-pill").textContent = "Không có model";
+      $("model-count").hidden = true;
       setConnected(false);
       return;
     }
     models.forEach(function (model) {
       select.add(new Option(model.label && model.label !== model.id ? model.label + " · " + model.id : model.id, model.id));
     });
-    $("provider-pill").textContent = L.providerName(models[0].id);
-    select.onchange = function () { $("provider-pill").textContent = L.providerName(select.value); };
+    select.value = models.some(function (model) { return model.id === previousModel; }) ? previousModel : models[0].id;
+    updateSelectedModel();
+    $("model-count").textContent = models.length + (models.length === 1 ? " model" : " models");
+    $("model-count").hidden = false;
+    select.onchange = updateSelectedModel;
     setConnected(true);
+  }
+  function updateSelectedModel() {
+    var model = $("model-select").value;
+    $("provider-pill").textContent = model ? L.providerName(model) : "Chưa chọn model";
+    if (model) safeStorage("session", baseKey + ".model", model);
   }
   function setNote(text, kind) {
     var el = $("connection-note");
@@ -103,17 +143,21 @@
       setNote("Dùng HTTPS cho API; HTTP chỉ được phép với localhost. Không gửi virtual key qua kết nối không an toàn.", "error");
       return;
     }
-    if (!key) { setNote("Nhập LiteLLM virtual key của bạn.", "error"); return; }
+    if (!key) { setNote("Nhập " + (providerInfo.credentialLabel || "provider key") + " để tiếp tục.", "error"); return; }
     setApiBase(base);
+    currentUserKey = "";
+    safeStorage("session", baseKey + ".user-key", null);
+    safeStorage("local", baseKey + ".user-key", null);
+    models = [];
+    setConnected(false);
     $("connect-button").disabled = true;
     $("connect-button").textContent = "Đang kiểm tra…";
-    setNote("Đang xác thực key và tải danh sách model…", "");
-    fetch(apiUrl("litellm/models"), { headers: { "Accept": "application/json", "Authorization": "Bearer " + key }, cache: "no-store" })
-      .then(function (response) {
-        return response.json().catch(function () { return {}; }).then(function (body) {
-          if (!response.ok) throw new Error(body.message || "Không thể xác thực virtual key (" + response.status + ")");
-          return body;
-        });
+    showStatus("Đang xác thực…", false);
+    setNote("Đang kiểm tra cấu hình provider và tải model…", "");
+    loadProviderInfo()
+      .then(function (info) {
+        if (!info.available) throw new Error("Provider " + info.name + " chưa được cấu hình đầy đủ trên backend.");
+        return request("litellm/models", { headers: { "Authorization": "Bearer " + key } });
       })
       .then(function (body) {
         if (!Array.isArray(body.models)) throw new Error("Máy chủ trả danh sách model không hợp lệ.");
@@ -131,9 +175,16 @@
       })
       .catch(function (error) {
         models = [];
+        currentUserKey = "";
         setConnected(false);
         showStatus("Kết nối thất bại", false);
-        setNote(error.message || "Không thể kết nối đến LiteLLM.", "error");
+        var message = error.message || "Không thể kết nối đến provider.";
+        if (error.code === "litellm_key_rejected" && providerInfo.provider === "hive") {
+          message = "Master key không khớp LITELLM_MASTER_KEY của FastAPI. Không dùng HIVE_API_KEY ở đây.";
+        } else if (error.code === "litellm_key_rejected") {
+          message = "Virtual key LiteLLM không hợp lệ hoặc không có quyền truy cập.";
+        }
+        setNote(message, "error");
       })
       .finally(function () {
         $("connect-button").disabled = false;
@@ -147,7 +198,14 @@
       var welcome = document.createElement("div");
       welcome.className = "welcome";
       welcome.id = "welcome";
-      welcome.innerHTML = '<span class="welcome-mark">✳</span><h2>Một không gian cho mọi model</h2><p>Kết nối bằng virtual key để trò chuyện với các model được cấp quyền — Gemini, GPT, Claude, DeepSeek và nhiều model khác.</p>';
+      var mark = document.createElement("span");
+      mark.className = "welcome-mark";
+      mark.textContent = "✳";
+      var title = document.createElement("h2");
+      title.textContent = "Một không gian cho mọi model";
+      var description = document.createElement("p");
+      description.textContent = "Kết nối gateway của bạn để trò chuyện với model được cấp quyền.";
+      welcome.append(mark, title, description);
       box.appendChild(welcome);
       return;
     }
@@ -179,13 +237,20 @@
       body: JSON.stringify({ model: model, messages: turns })
     })
       .then(function (body) {
-        messages.push({ role: "assistant", content: body.text || "(Model trả về câu trả lời rỗng)" });
+        if (typeof body.text !== "string" || !body.text.trim()) {
+          throw new Error("Model trả về câu trả lời rỗng. Hãy thử lại hoặc chọn model khác.");
+        }
+        messages.push({ role: "assistant", content: body.text });
       })
       .catch(function (error) {
         messages.push({ role: "assistant", content: error.message || "Không thể gọi model.", error: true });
-        if (error.code === "litellm_key_rejected") {
+        $("prompt").value = prompt;
+        $("char-count").textContent = prompt.length.toLocaleString("vi-VN") + " / 12.000";
+        if (error.code === "litellm_key_rejected" || error.code === "hive_key_rejected") {
           showStatus("Key không hợp lệ", false);
-          setNote("Virtual key không hợp lệ hoặc hết quyền. Kiểm tra lại key với quản trị viên LiteLLM.", "error");
+          setNote(providerInfo.provider === "hive" ?
+            "Master key không đúng với LITELLM_MASTER_KEY của FastAPI." :
+            "Virtual key không hợp lệ hoặc không có quyền dùng provider.", "error");
         }
       })
       .finally(function () {
@@ -200,7 +265,14 @@
     var url = "";
     try { url = new URL(apiUrl("mcp"), location.href).href; } catch (e) { url = apiUrl("mcp"); }
     $("mcp-url").textContent = url || "Nhập địa chỉ API để hiển thị endpoint";
-    $("mcp-config").textContent = JSON.stringify(L.mcpConfig(url), null, 2);
+    var keyName = providerInfo.provider === "hive" ? "YOUR_LITELLM_MASTER_KEY" : "YOUR_LITELLM_VIRTUAL_KEY";
+    $("mcp-config").textContent = JSON.stringify(L.mcpConfig(url, keyName), null, 2);
+    $("mcp-key-hint").textContent = providerInfo.provider === "hive" ?
+      "Dùng LITELLM_MASTER_KEY của FastAPI; tuyệt đối không dùng Hive API key." :
+      "Thay placeholder bằng LiteLLM virtual key của bạn.";
+    $("mcp-security-hint").textContent = providerInfo.provider === "hive" ?
+      "Hive API key luôn ở backend. Bảo vệ master key và chỉ kết nối qua HTTPS khi dùng từ xa." :
+      "Không đưa master key của proxy vào client. Kết nối yêu cầu HTTPS khi dùng từ xa.";
   }
   function copyText(text, label) {
     if (!navigator.clipboard || !navigator.clipboard.writeText) { toast("Trình duyệt không hỗ trợ sao chép tự động"); return; }
@@ -215,9 +287,9 @@
       page.classList.toggle("active", active);
       page.hidden = !active;
     });
-    var titles = { chat: "Chat playground", mcp: "MCP server", keys: "Cấp virtual key" };
+    var titles = { chat: "Chat playground", mcp: "MCP server", keys: "Quản lý API key" };
     $("page-title").textContent = titles[name] || titles.chat;
-    if (name === "keys" && adminToken()) showKeyManager();
+    if (name === "keys" && providerInfo.virtualKeys && adminToken()) showKeyManager();
   }
   function showKeyManager() {
     $("admin-login").hidden = true;
@@ -318,16 +390,12 @@
   }
   function start() {
     var savedBase = safeStorage("session", baseKey + ".api-base");
-    if (savedBase) apiBase = L.normalizeBase(savedBase);
+    if (savedBase) {
+      apiBase = L.normalizeBase(savedBase);
+      apiConfigured = true;
+    }
     $("api-base").value = apiBase;
     refreshMcpConfig();
-    var savedKey = userToken();
-    if (savedKey) {
-      currentUserKey = savedKey;
-      $("user-key").value = savedKey;
-      $("remember-key").checked = !!safeStorage("local", baseKey + ".user-key");
-      connect();
-    }
     document.querySelectorAll(".nav-item").forEach(function (button) {
       button.addEventListener("click", function () { switchPage(button.dataset.page); });
     });
@@ -337,6 +405,21 @@
     });
     $("toggle-key").addEventListener("click", function () {
       $("user-key").type = $("user-key").type === "password" ? "text" : "password";
+      var isVisible = $("user-key").type === "text";
+      $("toggle-key").setAttribute("aria-pressed", String(isVisible));
+      $("toggle-key").setAttribute("aria-label", isVisible ? "Ẩn khóa" : "Hiện khóa");
+    });
+    $("clear-credential").addEventListener("click", function () {
+      currentUserKey = "";
+      models = [];
+      $("user-key").value = "";
+      safeStorage("session", baseKey + ".user-key", null);
+      safeStorage("local", baseKey + ".user-key", null);
+      safeStorage("session", baseKey + ".model", null);
+      renderModels([]);
+      showStatus("Đã ngắt kết nối", false);
+      setNote("Đã xóa khóa khỏi bộ nhớ tab và thiết bị.", "success");
+      $("user-key").focus();
     });
     $("connect-button").addEventListener("click", connect);
     $("chat-form").addEventListener("submit", sendMessage);
@@ -364,6 +447,30 @@
     });
     $("key-form").addEventListener("submit", createKey);
     $("copy-issued-key").addEventListener("click", function () { copyText($("issued-key-value").textContent, "Virtual key"); });
+    var savedKey = userToken();
+    loadProviderInfo().then(function () {
+      if (savedKey) {
+        $("user-key").value = savedKey;
+        $("remember-key").checked = !!safeStorage("local", baseKey + ".user-key");
+        connect();
+      }
+    }).catch(function () {
+      showStatus("Không tải được cấu hình", false);
+      setNote("Không tải được cấu hình provider. Kiểm tra địa chỉ API rồi thử kết nối lại.", "error");
+      if (!apiConfigured) {
+        applyProviderInfo({
+          provider: "unknown",
+          name: "Chưa kết nối backend",
+          credentialLabel: "Provider key",
+          credentialPlaceholder: "Nhập địa chỉ API trước",
+          credentialHelp: "Nhập URL backend FastAPI ở trên để nhận đúng hướng dẫn khóa cho provider.",
+          virtualKeys: false,
+          available: false
+        });
+        $("key-proxy-title").textContent = "Kết nối backend để quản lý key";
+        $("key-proxy-description").textContent = "Studio cần biết provider đang chạy trước khi hiển thị lựa chọn xác thực và khả năng cấp virtual key.";
+      }
+    });
   }
   start();
 })();

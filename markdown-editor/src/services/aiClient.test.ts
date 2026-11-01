@@ -41,8 +41,8 @@ describe('identity headers', () => {
   it('sends what other pages of this server left for this API root', () => {
     store(`qlkh.phien@${ROOT}.token`, 'adm-1')
     store(`ai.phien@${ROOT}`, { token: 'ai-1', het: Math.floor(Date.now() / 1000) + 3600 })
-    store(`ai.model@${ROOT}`, 'gemini-3.8-flash')
-    expect(identityHeaders()).toEqual({ 'X-Admin-Session': 'adm-1', 'X-AI-Session': 'ai-1', 'X-AI-Model': 'gemini-3.8-flash' })
+    store(`ai.model@${ROOT}`, 'deepseek-ai/deepseek-v4.1-flash-1017')
+    expect(identityHeaders()).toEqual({ 'X-Admin-Session': 'adm-1', 'X-AI-Session': 'ai-1', 'X-AI-Model': 'deepseek-ai/deepseek-v4.1-flash-1017' })
   })
 
   it('never sends a token filed under another server', () => {
@@ -73,8 +73,8 @@ describe('identity headers', () => {
 describe('model choice', () => {
   it('is remembered for every page of the server, and forgotten on ""', () => {
     expect(chosenModel()).toBe('')
-    chooseModel('gemini-3.8-flash')
-    expect(JSON.parse(localStorage.getItem(`ai.model@${ROOT}`) ?? 'null')).toBe('gemini-3.8-flash')
+    chooseModel('deepseek-ai/deepseek-v4.1-flash-1017')
+    expect(JSON.parse(localStorage.getItem(`ai.model@${ROOT}`) ?? 'null')).toBe('deepseek-ai/deepseek-v4.1-flash-1017')
     chooseModel('')
     expect(localStorage.getItem(`ai.model@${ROOT}`)).toBeNull()
   })

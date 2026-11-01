@@ -69,9 +69,9 @@ Mọi cờ khác (`-include`, `-o`, `-Wl,…`, `-fplugin=…`, `-x`, `-L`…) b�
 **Phản hồi 200** (cả khi mã của người dùng lỗi):
 
 ```json
-{"ok": true, "provider": "piston", "language": "cpp", "version": "10.2.0",
- "compile": {"ran": true, "ok": true, "stdout": "", "stderr": "", "code": 0, "signal": null, "ms": 412, "timedOut": false, "truncated": false},
- "run":     {"ran": true, "ok": true, "stdout": "42\n", "stderr": "", "code": 0, "signal": null, "ms": 3, "timedOut": false, "truncated": false},
+{"ok": true, "provider": "judge0", "language": "cpp", "version": "GCC 9.2.0",
+ "compile": {"ran": true, "ok": true, "stdout": "", "stderr": "", "code": 0, "signal": null, "ms": 412, "memoryKb": null, "timedOut": false, "truncated": false},
+ "run":     {"ran": true, "ok": true, "stdout": "42\n", "stderr": "", "code": 0, "signal": null, "ms": 3, "memoryKb": 1024, "timedOut": false, "truncated": false},
  "error": null, "warnings": []}
 ```
 
@@ -81,6 +81,7 @@ Mọi cờ khác (`-include`, `-o`, `-Wl,…`, `-fplugin=…`, `-x`, `-L`…) b�
 * Mỗi luồng `stdout`/`stderr` giữ tối đa **1 MiB**, phần thừa bị cắt và đặt `truncated:true` (với mọi provider).
 * `warnings`: điều provider không làm được (ví dụ Piston bỏ qua `compileArgs`).
 * `ms`: thời gian provider báo; nếu không báo thì là thời gian cả lần gọi (gồm mạng) cho `run`, và 0 cho `compile`.
+* `memoryKb`: bộ nhớ đỉnh (KiB) do provider báo, chỉ có số liệu khi provider cung cấp (hiện Judge0); provider khác trả `null`.
 
 **Lỗi** (phong bì chung):
 
