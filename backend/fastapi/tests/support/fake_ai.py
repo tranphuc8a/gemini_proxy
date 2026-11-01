@@ -56,6 +56,7 @@ class FakeModel(AiModelOutputPort):
                  models: Optional[List[str]] = None):
         self.answers = list(answers or ["một câu trả lời"])
         self.calls: List[Dict[str, Any]] = []
+        self.tool_calls: List[Dict[str, Any]] = []
         self.delay = delay
         #: What models.list answers; None = the provider cannot list (catalog falls back).
         self.models = models
@@ -72,4 +73,5 @@ class FakeModel(AiModelOutputPort):
         if self.delay:
             await asyncio.sleep(self.delay)
         text = self.answers[min(len(self.calls) - 1, len(self.answers) - 1)]
-        return AiCompletion(text=text, prompt_tokens=11, output_tokens=5, finish_reason="STOP")
+        return AiCompletion(text=text, tool_calls=self.tool_calls, prompt_tokens=11,
+                            output_tokens=5, finish_reason="STOP")

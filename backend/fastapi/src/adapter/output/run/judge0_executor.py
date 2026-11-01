@@ -309,6 +309,7 @@ class Judge0Executor(HttpExecutor):
         timed_out = status_id == 5
         measured = data.get("wall_time") if data.get("wall_time") is not None else data.get("time")
         run_ms = seconds_to_ms(measured) if measured is not None else elapsed_ms
+        memory_kb = to_int(data.get("memory"))
         signal_name = _signal_name(exit_signal)
         if signal_name is None and "(SIG" in description:
             signal_name = description[description.index("(SIG") + 1:].rstrip(")")
@@ -322,6 +323,7 @@ class Judge0Executor(HttpExecutor):
             code=exit_code,
             signal=signal_name,
             ms=run_ms,
+            memoryKb=memory_kb if memory_kb is not None and memory_kb >= 0 else None,
             timedOut=timed_out,
             truncated=cut_out or cut_err,
         )

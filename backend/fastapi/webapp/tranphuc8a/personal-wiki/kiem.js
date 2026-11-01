@@ -1387,12 +1387,12 @@ async function aiClientTests() {
   var mk = function (base, has) { return AIm.create({ fetch: fakeFetch, storage: ls, href: function () { return "http://may.test/webapp/tranphuc8a/personal-wiki/index.html?source=pwa"; }, api: function () { return { has: has !== false, base: base }; }, online: function () { return true; } }); };
   var cli = mk("/api/v1");
   ls.setItem(KEY, JSON.stringify({ token: "tok-1", het: Date.now() + 3600e3 }));
-  ls.setItem(MKEY, JSON.stringify("gemini-x-flash"));
+  ls.setItem(MKEY, JSON.stringify("deepseek-ai/deepseek-v4.1-flash-1017"));
   answers.push({ status: 200, body: { notes: [] } });
   await cli.compose({ text: "x" });
   var c0 = calls[0];
   kiem("compose: POST <gốc API>/ai/wiki, X-AI-Session từ khoá ai.phien@<địa chỉ tuyệt đối của gốc API>, X-AI-Model, không cache",
-    c0.url === "/api/v1/ai/wiki" && c0.o.method === "POST" && c0.o.headers["X-AI-Session"] === "tok-1" && c0.o.headers["X-AI-Model"] === "gemini-x-flash" && c0.o.cache === "no-store" && JSON.parse(c0.o.body).text === "x");
+    c0.url === "/api/v1/ai/wiki" && c0.o.method === "POST" && c0.o.headers["X-AI-Session"] === "tok-1" && c0.o.headers["X-AI-Model"] === "deepseek-ai/deepseek-v4.1-flash-1017" && c0.o.cache === "no-store" && JSON.parse(c0.o.body).text === "x");
   kiem("API_PREFIX trống: khoá ai.phien@http://may.test (giống ai-khach.js / quan-ly-chi-tieu)", mk("").keys().ai === "ai.phien@http://may.test" && cli.keys().ai === KEY && cli.keys().admin === "qlkh.phien@http://may.test/api/v1.token");
   answers.push({ status: 400, body: { message: "Máy chủ không có model", data: { code: "ai_model_unknown" } } }, { status: 200, body: { notes: [1] } });
   var r2 = await cli.compose({ text: "y" });

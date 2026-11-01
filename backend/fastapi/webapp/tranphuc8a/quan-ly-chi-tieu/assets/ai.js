@@ -44,7 +44,7 @@
     }
     // Model chọn ở trang khác (khoá học, Quản lý khoá học…) của cùng máy chủ — xem ai-khach.js.
     var model = readLS(k.model);
-    if (typeof model === "string" && /^[a-z0-9][a-z0-9.\-]{1,62}$/.test(model)) h["X-AI-Model"] = model;
+    if (typeof model === "string" && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) h["X-AI-Model"] = model;
     return h;
   }
 

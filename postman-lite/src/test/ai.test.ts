@@ -87,8 +87,8 @@ describe('AI client: who is asking', () => {
   })
 
   it('sends the model picked on another page of this server, and ignores a malformed one', () => {
-    localStorage.setItem(`ai.model@${root}`, JSON.stringify('gemini-3.8-flash'))
-    expect(aiIdentityHeaders('/api/v1')).toEqual({ 'X-AI-Model': 'gemini-3.8-flash' })
+    localStorage.setItem(`ai.model@${root}`, JSON.stringify('deepseek-ai/deepseek-v4.1-flash-1017'))
+    expect(aiIdentityHeaders('/api/v1')).toEqual({ 'X-AI-Model': 'deepseek-ai/deepseek-v4.1-flash-1017' })
     localStorage.setItem(`ai.model@${root}`, JSON.stringify('Not A Model!'))
     expect(aiIdentityHeaders('/api/v1')).toEqual({})
   })

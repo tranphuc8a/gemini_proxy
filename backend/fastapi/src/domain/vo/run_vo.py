@@ -94,6 +94,8 @@ class StageResult(BaseModel):
     code: Optional[int] = None
     signal: Optional[str] = None
     ms: int = 0
+    # Provider-reported peak memory in KiB; absent when the provider omits it.
+    memoryKb: Optional[int] = None
     timedOut: bool = False
     truncated: bool = False
 

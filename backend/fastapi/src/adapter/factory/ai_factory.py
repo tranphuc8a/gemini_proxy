@@ -2,7 +2,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapter.output.gemini.service.gemini_ai_model import GeminiAiModel
-from src.adapter.output.litellm.litellm_adapter import LiteLLMAiModel
+from src.adapter.output.litellm.litellm_adapter import HiveAiModel, LiteLLMAiModel
 from src.adapter.output.mysql.db.base import get_async_session_dependency
 from src.adapter.factory.course_factory import get_course_usecase
 from src.adapter.factory.mongo_admin_factory import get_mongo_admin_input_port
@@ -24,12 +24,18 @@ from src.application.usecases.ai_study_usecase import AiStudyUseCase
 from src.application.usecases.ai_usecase import AiUseCase
 from src.application.usecases.ai_wiki_usecase import AiWikiUseCase
 from src.application.usecases.course_usecase import CourseUseCase
-from src.application.config.config import settings
+from src.application.config.config import selected_ai_provider, settings
 
 
 def get_ai_usecase(db: AsyncSession = Depends(get_async_session_dependency)) -> AiUseCase:
     """One use case per request, bound to that request's session."""
-    model = LiteLLMAiModel() if settings.LITELLM_API_BASE else GeminiAiModel()
+    provider = selected_ai_provider()
+    if provider == "hive":
+        model = HiveAiModel()
+    elif provider == "litellm":
+        model = LiteLLMAiModel()
+    else:
+        model = GeminiAiModel()
     return AiUseCase(AiRepository(db), model)
 
 

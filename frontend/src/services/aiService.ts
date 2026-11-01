@@ -127,7 +127,7 @@ export const adminSessionKey = (root: string) => `qlkh.phien@${root}.token`;
 export const aiSessionKey = (root: string) => `ai.phien@${root}`;
 /** Key of the Gemini model this visitor picked — shared with every page of the server (ai-khach.js). */
 export const aiModelKey = (root: string) => `ai.model@${root}`;
-const MODEL_ID = /^[a-z0-9][a-z0-9.-]{1,62}$/;
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
 /** `het` is seconds or milliseconds depending on who wrote it; tell them apart by size. */
 const expiryMs = (het: number) => (het > 1e12 ? het : het * 1000);

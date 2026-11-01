@@ -1,3 +1,5 @@
+from typing import Literal
+
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 except Exception:  # pragma: no cover - pydantic v1 fallback
@@ -37,6 +39,11 @@ class Settings(BaseSettings): # type: ignore
     GEMINI_URL: str | None = None
     GEMINI_API_KEY: str | None = None
     GEMINI_TIMEOUT_SECONDS: int = 300
+    # AI provider: auto preserves the existing Gemini/LiteLLM selection.
+    AI_PROVIDER: Literal["auto", "hive", "litellm", "gemini"] = "auto"
+    # Direct Hive OpenAI-compatible API; no LiteLLM proxy process is required.
+    HIVE_API_BASE: str = "https://api-cdn.thehive.ai/api/v3"
+    HIVE_API_KEY: str = ""
     # Optional OpenAI-compatible LiteLLM proxy. When set, it serves both /ai and /gemini.
     LITELLM_API_BASE: str = ""
     LITELLM_MASTER_KEY: str = ""
@@ -285,7 +292,7 @@ class Settings(BaseSettings): # type: ignore
     AI_ACCESS: str = "admin"
     AI_ACCESS_CODE: str = ""
     AI_SESSION_DAYS: int = 7
-    # The model name (a Gemini model or a LiteLLM proxy model alias) used by default.
+    # The default model key/alias used by the selected provider.
     AI_MODEL: str = "gemini-3.5-flash"
     # Models a caller may pick (header X-AI-Model / GET /ai/models). Empty = the
     # live list from the configured provider (text models only), refreshed every
@@ -307,7 +314,13 @@ class Settings(BaseSettings): # type: ignore
     # Testing
     TESTING: bool = False
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_file_encoding="utf-8")
 
 
 settings = Settings()
+
+
+def selected_ai_provider() -> str:
+    if settings.AI_PROVIDER == "auto":
+        return "litellm" if settings.LITELLM_API_BASE else "gemini"
+    return settings.AI_PROVIDER

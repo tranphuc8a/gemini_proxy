@@ -385,6 +385,7 @@ def test_judge0_success_decodes_base64_and_maps_the_stages():
     assert result.ok and result.provider == "judge0" and result.version == "GCC 9.2.0"
     assert result.run.stdout == "xin chào\n" and result.run.stderr == "warn" and result.run.code == 0
     assert result.run.ms == 10                                   # wall_time "0.010" s
+    assert result.run.memoryKb == 1000
     assert result.compile.ran and result.compile.ok and result.compile.stderr == "w: unused"
 
 

@@ -125,8 +125,8 @@ describe('identityHeaders', () => {
 
   it('sends the model picked on another page of this server, and ignores a malformed one', () => {
     inject({ apiBase: '/api/v1' })
-    window.localStorage.setItem(`ai.model@${origin()}/api/v1`, JSON.stringify('gemini-3.8-flash'))
-    expect(identityHeaders()).toEqual({ 'X-AI-Model': 'gemini-3.8-flash' })
+    window.localStorage.setItem(`ai.model@${origin()}/api/v1`, JSON.stringify('deepseek-ai/deepseek-v4.1-flash-1017'))
+    expect(identityHeaders()).toEqual({ 'X-AI-Model': 'deepseek-ai/deepseek-v4.1-flash-1017' })
     window.localStorage.setItem(`ai.model@${origin()}/api/v1`, JSON.stringify('Not A Model!'))
     expect(identityHeaders()).toEqual({})
   })

@@ -89,6 +89,21 @@ def test_ai_models_pins_the_list_without_asking_google(ai, monkeypatch):
     assert model.listed == 0
 
 
+def test_hive_model_id_is_available_for_existing_ai_features(ai, monkeypatch):
+    model_id = "deepseek-ai/deepseek-v4.1-flash-1017"
+    uc, _, _ = ai(models=[])
+    monkeypatch.setattr(settings, "AI_PROVIDER", "hive")
+    monkeypatch.setattr(settings, "AI_MODEL", model_id)
+    monkeypatch.setattr(settings, "AI_MODELS", model_id)
+
+    listed = run(uc.models_for(LEARNER))
+    selectable = next(item for item in listed["models"] if item["id"] == model_id)
+
+    assert listed["source"] == "config"
+    assert selectable["allowed"] is True
+    assert run(uc.resolve_model(LEARNER, model_id)) == model_id
+
+
 def test_the_listing_expires(ai, monkeypatch):
     uc, _, model = ai()
     run(uc.models_for(ADMIN))
