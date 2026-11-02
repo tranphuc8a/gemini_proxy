@@ -178,8 +178,14 @@ def test_drafting_a_course_over_http_is_for_the_administrator(client, monkeypatc
 
     r = client.post(f"{AI}/draft/outline", json={"topic": "Bloom filter", "level": "trung-cap"}, headers=admin)
     assert r.status_code == 200 and r.json()["outline"]["parts"][0]["lessons"][0]["title"] == "Bài B"
+    assert model.calls[0]["config"]["maxOutputTokens"] == 4096
     r = client.post(f"{AI}/draft/lesson", json=plan, headers=admin)
     assert r.status_code == 200 and r.json()["md"].startswith("# Bài B\n\n## Mục tiêu")
+    assert model.calls[1]["config"]["maxOutputTokens"] == 4096
+    r = client.post(f"{AI}/draft/lesson", json={**plan, "detail": "detailed"}, headers=admin)
+    assert r.status_code == 200 and model.calls[2]["config"]["maxOutputTokens"] == 8192
+    r = client.post(f"{AI}/draft/lesson", json={**plan, "detail": "unlimited"}, headers=admin)
+    assert r.status_code == 422
 
 
 

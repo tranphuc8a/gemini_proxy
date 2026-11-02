@@ -94,6 +94,7 @@ class TutorAsk(BaseModel):
 
 
 Level = Literal["co-ban", "trung-cap", "nang-cao"]
+DraftDetail = Literal["economy", "detailed"]
 
 
 class DraftOutline(BaseModel):
@@ -144,6 +145,7 @@ class DraftLesson(BaseModel):
     lesson: DraftLessonPlan
     level: Level = "co-ban"
     notes: str = Field(default="", max_length=2000)
+    detail: DraftDetail = "economy"
 
 
 class SqlAsk(BaseModel):
@@ -398,7 +400,7 @@ async def ai_draft_outline(body: DraftOutline, caller: AiCaller = Depends(ai_cal
 async def ai_draft_lesson(body: DraftLesson, caller: AiCaller = Depends(ai_caller),
                           uc: AiDraftUseCase = Depends(get_ai_draft_usecase)):
     out = await uc.lesson(caller, course=body.course.model_dump(), outline=body.outline, part=body.part,
-                          lesson=body.lesson.model_dump(), level=body.level, notes=body.notes)
+                          lesson=body.lesson.model_dump(), level=body.level, notes=body.notes, detail=body.detail)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 

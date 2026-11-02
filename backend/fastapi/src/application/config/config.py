@@ -44,6 +44,8 @@ class Settings(BaseSettings): # type: ignore
     # Direct Hive OpenAI-compatible API; no LiteLLM proxy process is required.
     HIVE_API_BASE: str = "https://api-cdn.thehive.ai/api/v3"
     HIVE_API_KEY: str = ""
+    # Optional Hive models available alongside the selected default provider.
+    AI_HIVE_MODELS: str = "deepseek-ai/deepseek-v4.1-flash-1017"
     # Optional OpenAI-compatible LiteLLM proxy. When set, it serves both /ai and /gemini.
     LITELLM_API_BASE: str = ""
     LITELLM_MASTER_KEY: str = ""
@@ -324,3 +326,17 @@ def selected_ai_provider() -> str:
     if settings.AI_PROVIDER == "auto":
         return "litellm" if settings.LITELLM_API_BASE else "gemini"
     return settings.AI_PROVIDER
+
+
+def configured_hive_model_ids() -> list[str]:
+    values = [settings.AI_HIVE_MODELS, settings.AI_MODELS]
+    models = []
+    for value in values:
+        for item in str(value or "").split(","):
+            model = item.strip()
+            if model and "/" in model and model not in models:
+                models.append(model)
+    default = str(settings.AI_MODEL or "").strip()
+    if default and "/" in default and default not in models:
+        models.append(default)
+    return models

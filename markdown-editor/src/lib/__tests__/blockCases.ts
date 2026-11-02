@@ -47,6 +47,7 @@ export const LLM_CASES: Array<[string, string]> = [
   ['front matter then a fence with a title', '---\ntitle: x\ntags: [a]\n---\n\n```python title="main.py"\nprint(1)\n\nprint(2)\n```\n\nafter'],
   ['a later block that looks like front matter', 'first\n\n---\ntitle: x\n---\n\nlast'],
   ['mmd fence with a blank line', '```mmd\ngraph TD\n  A --> B\n\n  B --> C\n```\n\nafter'],
+  ['bare PlantUML with a blank line', 'before\n\n@startuml\nAlice -> Bob: hello\n\nBob --> Alice: ok\n@enduml\n\nafter'],
   ['svg fence', 'before\n\n```svg\n<svg viewBox="0 0 4 4"><circle r="1"/></svg>\n```\n\nafter'],
   ['raw svg with a blank line inside', 'before\n\n<svg viewBox="0 0 4 4">\n  <circle r="1"/>\n\n  <rect width="2" height="2"/>\n</svg>\n\nafter']
 ]

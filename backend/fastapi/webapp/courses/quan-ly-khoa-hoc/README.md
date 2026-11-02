@@ -46,7 +46,7 @@ trong `webapp/` (ví dụ `courses/system-design-course`): khi trang đó có th
 | Kiểm tra liên kết | link hỏng giữa các bài (đường dẫn `.md`, `#/slug`) và tới `assets/…`, theo từng bài; bấm là mở bài, chọn sẵn dòng có link |
 | Tìm kiếm thử | đúng API trang khoá học dùng; tô sáng từ khoá; bấm kết quả mở bài trong tab Cấu trúc |
 | Thùng rác | khoá và bài đã xoá, giữ 30 ngày · khôi phục khoá (slug đã có khoá khác thì hỏi slug mới) · khôi phục bài về đúng nhóm cũ · xoá hẳn |
-| **✨ Soạn khoá bằng AI** (`#/~soan-ai`) | nguồn: chủ đề, văn bản dán, URL (máy chủ tải an toàn — chỉ địa chỉ công khai) hoặc PDF ≤ 3 MB · trình độ, số bài, ghi chú → **dàn ý** sửa được (phần, bài, ý chính) → soạn **từng bài** thành markdown (xem trước bằng bộ dựng chung, sửa, soạn lại) → tạo khoá **nháp** với cây và các bài đã soạn. Gọi `POST /ai/draft/outline` · `/ai/draft/lesson` (chỉ quản trị viên) |
+| **✨ Soạn khoá bằng AI** (`#/~soan-ai`) | nguồn: chủ đề, văn bản dán, URL (máy chủ tải an toàn — chỉ địa chỉ công khai) hoặc PDF ≤ 3 MB · trình độ, số bài, model AI và độ dài bài (mặc định tiết kiệm token: 500–800 từ; có thể chọn 900–1500 từ) → **dàn ý** sửa được → soạn tuần tự từng bài thành markdown → tạo khoá **nháp**. Model được chọn dùng chung với các tính năng AI khác trên máy chủ. Gọi `POST /ai/draft/outline` · `/ai/draft/lesson` (chỉ quản trị viên) |
 | 🤖 AI | trạng thái AI, mức dùng theo ngày và theo tính năng (`GET /ai/usage`), hạn mức hôm nay |
 
 **Không mất việc đang làm.** Thông tin, cây và bài đang sửa chung một chốt "chưa lưu": đổi

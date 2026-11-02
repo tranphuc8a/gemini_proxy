@@ -70,6 +70,7 @@ def test_an_outline_is_trimmed_to_shape(draft):
     prompt = _parts(model)[0]["text"]
     assert "khoảng 6 bài" in prompt and "Bloom filter" in prompt and "người mới bắt đầu" in prompt
     assert model.calls[0]["config"]["responseSchema"] == ai_draft_usecase.OUTLINE_SCHEMA
+    assert model.calls[0]["config"]["maxOutputTokens"] == 3584
 
 
 def test_sources_reach_the_model_text_url_and_pdf(draft):
@@ -125,11 +126,38 @@ def test_a_lesson_is_written_from_its_plan_and_gets_its_heading(draft):
     prompt = _parts(model)[0]["text"]
     assert "► Bài hai" in prompt and "  Bài một" in prompt and "m = -n ln p / (ln 2)^2" in prompt
     assert "«Khoá B»" in prompt and "đi sâu" in prompt and "- m\n- k" in prompt
+    assert "500–800 từ" in prompt and model.calls[0]["config"]["maxOutputTokens"] == 4096
     again = asyncio.run(uc.lesson(ADMIN, course={"title": "Khoá B", "description": "Mô tả B"},
                                   outline=["Bài một", "Bài hai"], part="Nền tảng",
                                   lesson={"title": "Bài hai", "summary": "Tính kích thước", "points": ["m", "k"],
                                           "notes": "m = -n ln p / (ln 2)^2"}, level="nang-cao"))
     assert again["cached"] is True and len(model.calls) == 1
+
+
+def test_a_detailed_lesson_uses_the_larger_budget(draft):
+    uc, model, _ = draft(json.dumps({"md": "## Mục tiêu\n\nNội dung đủ dài để thành một bài học hoàn chỉnh."}))
+    asyncio.run(uc.lesson(ADMIN, course={"title": "Khoá B"}, outline=["Bài chi tiết"],
+                          part="Nền tảng", lesson={"title": "Bài chi tiết"}, detail="detailed"))
+    assert "900–1500 từ" in _parts(model)[0]["text"]
+    assert model.calls[0]["config"]["maxOutputTokens"] == 8192
+
+
+def test_a_lesson_only_receives_nearby_outline_titles(draft):
+    uc, model, _ = draft(json.dumps({"md": "## Mục tiêu\n\nNội dung đủ dài để thành một bài học hoàn chỉnh."}))
+    outline = [f"Bài {i}" for i in range(10)]
+    asyncio.run(uc.lesson(ADMIN, course={"title": "Khoá B"}, outline=outline, part="P",
+                          lesson={"title": "Bài 5"}))
+    prompt = _parts(model)[0]["text"]
+    assert all(f"Bài {i}" in prompt for i in range(3, 8))
+    assert "Bài 2" not in prompt and "Bài 8" not in prompt
+
+
+def test_unknown_lesson_detail_costs_nothing(draft):
+    uc, model, _ = draft()
+    with pytest.raises(BadRequestError):
+        asyncio.run(uc.lesson(ADMIN, course={"title": "Khoá"}, outline=[], part="P",
+                              lesson={"title": "Bài"}, detail="unlimited"))
+    assert model.calls == []
 
 
 def test_a_lesson_that_already_has_its_heading_is_kept(draft):

@@ -28,6 +28,7 @@ SOURCE_CHARS = 60000
 #: A PDF, uploaded or fetched (Gemini takes up to 20 MB inline).
 PDF_BYTES = 8 * 1024 * 1024
 LESSONS_MIN, LESSONS_MAX = 2, 24
+LESSON_DETAILS = {"economy": (500, 800, 4096), "detailed": (900, 1500, 8192)}
 LEVELS = {
     "co-ban": "người mới bắt đầu, chưa có nền tảng",
     "trung-cap": "người đã có nền tảng, muốn dùng được vào việc thật",
@@ -94,7 +95,7 @@ def _outline(raw: str) -> Dict[str, Any]:
                 continue
             points = [_s(p, 300) for p in (le.get("points") or []) if _s(p, 300)][:10]
             lessons.append({"title": _s(le.get("title"), 160), "summary": _s(le.get("summary"), 600),
-                            "points": points, "notes": str(le.get("notes") or "").strip()[:4000]})
+                            "points": points, "notes": str(le.get("notes") or "").strip()[:1000]})
             count += 1
         if lessons:
             parts.append({"title": _s(part.get("title"), 120) or f"Phần {len(parts) + 1}", "lessons": lessons})
@@ -168,7 +169,7 @@ class AiDraftUseCase:
             ask.append("Dựa trên tài liệu nguồn (" + " và ".join(nguon) + ")" +
                        ": khoá học phải bám nội dung tài liệu, không thêm điều tài liệu không nói trừ kiến thức "
                        "nền cần để hiểu. Với mỗi bài, `notes` ghi lại các ý, định nghĩa, số liệu, ví dụ lấy từ "
-                       "tài liệu cho bài đó (tối đa ~1500 ký tự) — người viết bài sau sẽ chỉ có `notes`, không "
+                       "tài liệu cho bài đó (tối đa ~800 ký tự) — người viết bài sau sẽ chỉ có `notes`, không "
                        "có tài liệu.")
         if text:
             ask.append(f"Tài liệu nguồn{' (đã cắt bớt phần cuối)' if cut else ''}:\n<<<\n{text}\n>>>")
@@ -183,7 +184,8 @@ class AiDraftUseCase:
                                            "data": base64.b64encode(pdf_bytes).decode("ascii")}})
         result, completion = await self.ai.ask(
             caller, "draft_outline", contents=[{"role": "user", "parts": content}], system=SYSTEM,
-            config=generation_config(schema=OUTLINE_SCHEMA, temperature=0.6, max_tokens=8192),
+            config=generation_config(schema=OUTLINE_SCHEMA, temperature=0.6,
+                                    max_tokens=min(8192, 2048 + lessons * 256)),
             cache=cache_key("draft_outline", topic, notes, level, lessons, hashlib.sha1(text.encode("utf-8")).hexdigest(),
                             hashlib.sha1(pdf_bytes).hexdigest() if pdf_bytes is not None else ""),
             parse=_outline)
@@ -192,35 +194,46 @@ class AiDraftUseCase:
                            "url": fetched.url if fetched else None, "title": fetched.title if fetched else None}}
 
     async def lesson(self, caller: AiCaller, *, course: Dict[str, str], outline: List[str], part: str,
-                     lesson: Dict[str, Any], level: str = "co-ban", notes: str = "") -> Dict[str, Any]:
+                     lesson: Dict[str, Any], level: str = "co-ban", notes: str = "",
+                     detail: str = "economy") -> Dict[str, Any]:
         title = " ".join(str(lesson.get("title") or "").split())
         if not title:
             raise BadRequestError("Bài cần có tiêu đề")
         if level not in LEVELS:
             raise BadRequestError(f"Trình độ phải là một trong: {', '.join(LEVELS)}")
+        if detail not in LESSON_DETAILS:
+            raise BadRequestError("Mức độ chi tiết phải là economy hoặc detailed")
         AiUseCase.check_access(caller)
         points = [p for p in (lesson.get("points") or []) if p]
         source_notes = str(lesson.get("notes") or "").strip()
-        plan = "\n".join(("► " if t == title else "  ") + t for t in outline)
+        try:
+            current = outline.index(title)
+        except ValueError:
+            current = 0
+        nearby_outline = outline[max(0, current - 2):current + 3]
+        plan = "\n".join(("► " if t == title else "  ") + t for t in nearby_outline)
+        min_words, max_words, max_tokens = LESSON_DETAILS[detail]
+        objective_count, quiz_count = ("2–4", "2–3") if detail == "economy" else ("3–5", "3–5")
         ask = [
             f"Khoá học «{course.get('title', '')}»: {course.get('description', '')}",
             f"Người học: {LEVELS[level]}." + (f" Yêu cầu thêm của người soạn: {notes.strip()}" if notes.strip() else ""),
-            f"Dàn ý cả khoá (► là bài cần viết):\n{plan}",
+            f"Các bài gần bài hiện tại (► là bài cần viết):\n{plan}",
             f"Viết bài «{title}» thuộc phần «{part}».\nMục tiêu: {lesson.get('summary') or ''}\nÝ chính:\n" +
             "\n".join(f"- {p}" for p in points),
         ]
         if source_notes:
             ask.append(f"Ghi chép từ tài liệu nguồn — dựa vào đây, không bịa số liệu:\n<<<\n{source_notes}\n>>>")
         ask.append(
-            f"Viết bằng markdown, mở đầu đúng một dòng `# {title}`, dài khoảng 900–1500 từ. Cấu trúc: "
-            "`## Mục tiêu` (3–5 gạch đầu dòng) → các mục `##` nội dung, mỗi ý có ví dụ cụ thể (bảng so sánh, "
+            f"Viết bằng markdown, mở đầu đúng một dòng `# {title}`, dài khoảng {min_words}–{max_words} từ. Cấu trúc: "
+            f"`## Mục tiêu` ({objective_count} gạch đầu dòng) → các mục `##` nội dung, mỗi ý có ví dụ cụ thể (bảng so sánh, "
             "đoạn mã có tên ngôn ngữ, công thức $...$ khi hợp; sơ đồ ```mermaid khi giúp hiểu) → `## Tóm tắt` → "
-            "`## Câu hỏi tự kiểm tra` (3–5 câu, mỗi câu kèm đáp án trong <details><summary>Đáp án</summary>…"
+            f"`## Câu hỏi tự kiểm tra` ({quiz_count} câu, mỗi câu kèm đáp án trong <details><summary>Đáp án</summary>…"
             "</details>). Không lặp nội dung các bài khác trong dàn ý; không chèn liên kết. Trả về `md`.")
         result, completion = await self.ai.ask(
             caller, "draft_lesson", contents=[{"role": "user", "parts": [{"text": "\n\n".join(ask)}]}], system=SYSTEM,
-            config=generation_config(schema=LESSON_SCHEMA, temperature=0.6, max_tokens=8192),
-            cache=cache_key("draft_lesson", course, level, notes, outline, part, title, lesson.get("summary"), points,
+            config=generation_config(schema=LESSON_SCHEMA, temperature=0.6, max_tokens=max_tokens),
+            cache=cache_key("draft_lesson", course, level, notes, nearby_outline, part, title, detail,
+                            lesson.get("summary"), points,
                             source_notes),
             parse=_lesson(title))
         return {"md": result, "cached": completion.cached}

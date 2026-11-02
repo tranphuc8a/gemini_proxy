@@ -84,8 +84,12 @@ request limit), and the `Courses` views in `/admin`. Bundles (file backups) are 
 
 The chat (`/gemini/*`) and every AI feature spend the same guarded model quota.
 By default, they use the direct Gemini endpoint (`GEMINI_URL` + `GEMINI_API_KEY`).
-Set `AI_PROVIDER=hive` to call Hive's OpenAI-compatible API directly from FastAPI;
-no separate LiteLLM server or port 4000 is needed. Alternatively, set
+To add Hive models without removing Gemini, keep Gemini as the default provider
+(`AI_PROVIDER=gemini`, or `auto` when no LiteLLM URL is configured), set
+`HIVE_API_KEY`, and list Hive model IDs in `AI_HIVE_MODELS`; the Gemini catalog
+remains available and the chosen model is routed to its provider. No separate
+LiteLLM server or port 4000 is needed for direct Hive. Set `AI_PROVIDER=hive`
+only when Hive should be the default provider. Alternatively, set
 `AI_PROVIDER=litellm` to use a running LiteLLM proxy, or leave `AI_PROVIDER=auto`
 for the existing automatic Gemini/LiteLLM selection.
 In LiteLLM proxy mode, `AI_MODEL` and `AI_MODELS` use the model aliases declared
@@ -101,11 +105,19 @@ route model calls through one door (`src/application/usecases/ai_usecase.py`):
 | Per UTC day for the whole deployment, counted in the database (one conditional UPDATE shared by every instance) → 429 until midnight UTC | `AI_DAILY_REQUESTS`, `AI_DAILY_TOKENS` |
 | Default model of the AI features and the chat (a caller may pick another with `X-AI-Model`; see `GET /ai/models`) | `AI_MODEL` (default `gemini-3.5-flash`), `AI_TIMEOUT_SECONDS` |
 | Models a caller may pick: empty = the configured provider's live model list (text models, cached `AI_MODELS_TTL_SECONDS`); a comma-separated list pins it | `AI_MODELS`, `AI_MODELS_TTL_SECONDS` |
+| Hive models offered alongside the default provider when Hive is configured | `AI_HIVE_MODELS` |
+
+For a mixed Gemini + Hive setup, set `AI_PROVIDER=gemini`, keep `AI_MODEL`
+pointing at the Gemini default, leave `AI_MODELS` empty to use the live Gemini
+catalog, and set `AI_HIVE_MODELS=deepseek-ai/deepseek-v4.1-flash-1017`.
+`GET /ai/models` then returns both catalogs; requests using a Hive model ID go
+to Hive and Gemini IDs continue to go to Gemini.
 
 ### Direct Hive (no LiteLLM proxy process)
 
 The backend can send OpenAI-compatible Chat Completions requests straight to Hive.
-Set the following in the FastAPI environment; keep the Hive secret server-side:
+Use this standalone configuration only if you want Hive to be the default provider;
+for Gemini and Hive together, use the mixed setup above:
 
 ```dotenv
 AI_PROVIDER=hive
@@ -113,7 +125,8 @@ HIVE_API_BASE=https://api-cdn.thehive.ai/api/v3
 HIVE_API_KEY=<your Hive Secret Key>
 LITELLM_MASTER_KEY=<private key Cline uses to authenticate with FastAPI>
 AI_MODEL=deepseek-ai/deepseek-v4.1-flash-1017
-AI_MODELS=deepseek-ai/deepseek-v4.1-flash-1017
+AI_HIVE_MODELS=deepseek-ai/deepseek-v4.1-flash-1017
+AI_MODELS=
 LITELLM_API_BASE=
 ```
 
