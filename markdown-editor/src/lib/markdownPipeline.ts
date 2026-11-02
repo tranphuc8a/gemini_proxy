@@ -21,6 +21,7 @@ import rehypeCodeMeta, { fileNameOf } from './rehypeCodeMeta'
 import rehypeSvgImage from './rehypeSvgImage'
 import type { PreparedMarkdown } from './prepareMarkdown'
 import MermaidDiagram from '../components/MermaidDiagram'
+import PlantUmlDiagram from '../components/PlantUmlDiagram'
 import CodeBlock from '../components/CodeBlock'
 // Alerts, LLM citation marks, highlights, SVG figures: their look is not part of any one pane's stylesheet.
 import '../components/Alerts.css'
@@ -159,6 +160,10 @@ export function markdownComponents({ theme, codeBackground, links = 'app' }: Com
       const language = fenceLanguage(className)
       const code = String(children).replace(/\n$/, '')
       if (!language) return createElement('code', { className, ...props }, children)
+      // PlantUML is translated to Mermaid locally; unsupported syntax is shown with its source and a clear error.
+      if (language === 'plantuml' || language === 'puml' || language === 'uml') {
+        return createElement(PlantUmlDiagram, { source: code, theme })
+      }
       // `mmd` is the short name some LLMs and editors give a Mermaid fence.
       if (language === 'mermaid' || language === 'mmd') return createElement(MermaidDiagram, { source: code, theme })
       const meta = typeof props['data-meta'] === 'string' ? (props['data-meta'] as string) : ''

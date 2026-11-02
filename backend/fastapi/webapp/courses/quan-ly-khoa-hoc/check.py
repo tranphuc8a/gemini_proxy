@@ -586,6 +586,11 @@ def kich_ban(pw, may, tep_nho, tep_anh, chup, anh, loi):
         truoc = len(may.gemini.goi)
         pg.click("#btnSoanAI")
         pg.wait_for_selector("#saNguon")
+        pg.wait_for_selector('#saModel option[value="gemini-3.8-flash"]', state="attached", timeout=15000)
+        pg.select_option("#saModel", "gemini-3.8-flash")
+        muc_chi_tiet = pg.input_value('#saNguon [name="detail"]')
+        (ok if muc_chi_tiet == "economy" else sai)(
+            "soan bang AI: mac dinh tiet kiem token (%s)" % muc_chi_tiet)
         pg.fill('#saNguon [name="topic"]', "Nhập môn thử nghiệm")
         pg.fill('#saNguon [name="lessons"]', "3")
         pg.click("#saLap")
@@ -596,6 +601,9 @@ def kich_ban(pw, may, tep_nho, tep_anh, chup, anh, loi):
         pg.reload()
         (ok if cho(pg, "() => document.querySelectorAll('.sa-bai').length === 3") else sai)(
             "soan bang AI: tai lai trang van con dan y (cat tren may)")
+        pg.wait_for_selector('#saModel option[value="gemini-3.8-flash"]', state="attached", timeout=15000)
+        (ok if pg.input_value("#saModel") == "gemini-3.8-flash" and pg.input_value("#saDetail") == "economy" else sai)(
+            "soan bang AI: model va muc tiet kiem duoc giu sau khi tai lai")
         pg.uncheck('[data-c="1.0"]')
         pg.click("#saSoan")
         (ok if cho_khoa(pg, "khoa-thu-ai", 30000) else sai)("soan bang AI: soan 2 bai -> khoa nhap mo ra")
@@ -605,6 +613,11 @@ def kich_ban(pw, may, tep_nho, tep_anh, chup, anh, loi):
         (ok if st_ai == 200 and not kk["course"]["published"] and bai_ai == ["Bài thứ hai", "Bài thứ nhất"]
          and len(ai_goi) == 3 else sai)("soan bang AI: khoa NHAP, dung 2 bai da chon, 3 loi goi AI (%s, %s, %d)" % (
             st_ai, bai_ai, len(ai_goi)))
+        duong_model = all("/models/gemini-3.8-flash:" in g["path"] for g in ai_goi)
+        token_bai = [g["body"]["generationConfig"]["maxOutputTokens"] for g in ai_goi
+                     if "Viết bài «" in g["body"]["contents"][0]["parts"][0].get("text", "")]
+        (ok if duong_model and token_bai == [4096, 4096] else sai)(
+            "soan bang AI: gui model da chon; bai mac dinh gioi han 4096 token (%s, %s)" % (duong_model, token_bai))
         _, dd = lay(may, "/courses/khoa-thu-ai/docs/p1/bai-01.md", admin)
         (ok if (dd or {}).get("md", "").startswith("# Bài thứ nhất\n") else sai)("soan bang AI: bai co tieu de # dau tien")
         may.gemini.tra_loi = None

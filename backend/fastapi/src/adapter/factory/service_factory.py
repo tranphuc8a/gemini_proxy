@@ -16,9 +16,10 @@ from src.application.ports.input.gemini_input_port import GeminiInputPort
 from src.adapter.output.gemini.helper.gemini_client import GeminiClient
 from src.adapter.output.gemini.service.gemini_service import GeminiService
 from src.adapter.output.litellm.litellm_adapter import HiveChatService, LiteLLMChatService
+from src.adapter.output.ai_model_router import GeminiChatRouter
 from src.application.usecases.gemini_usecase import GeminiUseCase
 from src.application.config.config import settings
-from src.application.config.config import selected_ai_provider
+from src.application.config.config import configured_hive_model_ids, selected_ai_provider
 
 
 def _make_repos_and_ports(db: AsyncSession) -> tuple[ConversationOutputPort, MessageOutputPort, ConversationInputPort, HealthInputPort]:
@@ -30,11 +31,13 @@ def _make_repos_and_ports(db: AsyncSession) -> tuple[ConversationOutputPort, Mes
     return conv_repo, msg_repo, conv_input, health_input
 
 
-def _make_gemini_input_port(msg_repo: MessageOutputPort, conv_repo: ConversationOutputPort) -> GeminiInputPort:
-    """Create Gemini input port with provided repositories."""
+def _make_gemini_service() -> GeminiService:
     client = GeminiClient()
-    svc = GeminiService(client)
-    return GeminiUseCase(svc, msg_repo, conv_repo)
+    return GeminiService(client)
+
+
+def _make_gemini_input_port(msg_repo: MessageOutputPort, conv_repo: ConversationOutputPort) -> GeminiInputPort:
+    return GeminiUseCase(_make_gemini_service(), msg_repo, conv_repo)
 
 class ServiceFactory:
     """Factory for creating services with proper dependency injection."""
@@ -74,7 +77,20 @@ class ServiceFactory:
         conv_repo, msg_repo, _, _ = _make_repos_and_ports(db)
         provider = selected_ai_provider()
         if provider == "hive":
-            return GeminiUseCase(HiveChatService(), msg_repo, conv_repo)
-        if provider == "litellm":
-            return GeminiUseCase(LiteLLMChatService(), msg_repo, conv_repo)
-        return _make_gemini_input_port(msg_repo, conv_repo)
+            primary = HiveChatService()
+        elif provider == "litellm":
+            primary = LiteLLMChatService()
+        else:
+            primary = _make_gemini_service()
+
+        routes = {}
+        prefixes = {}
+        if provider != "hive" and settings.HIVE_API_BASE and settings.HIVE_API_KEY:
+            hive = HiveChatService()
+            routes.update({model: hive for model in configured_hive_model_ids()})
+        if provider == "hive" and settings.GEMINI_URL and settings.GEMINI_API_KEY:
+            gemini = _make_gemini_service()
+            prefixes["gemini-"] = gemini
+
+        output = GeminiChatRouter(primary, routes, prefixes) if routes or prefixes else primary
+        return GeminiUseCase(output, msg_repo, conv_repo)

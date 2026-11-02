@@ -8,6 +8,7 @@ import json
 import pytest
 
 from src.adapter.output.gemini.helper.gemini_client import GeminiClient, GeminiClientError
+from src.adapter.output.ai_model_router import AiModelRouter
 from src.adapter.output.gemini.service import gemini_ai_model
 from src.application.config.config import settings
 from src.application.exceptions.exceptions import AppException, BadGatewayError, BadRequestError
@@ -89,19 +90,42 @@ def test_ai_models_pins_the_list_without_asking_google(ai, monkeypatch):
     assert model.listed == 0
 
 
-def test_hive_model_id_is_available_for_existing_ai_features(ai, monkeypatch):
+def test_hive_model_is_added_to_a_pinned_gemini_catalog(ai, monkeypatch):
     model_id = "deepseek-ai/deepseek-v4.1-flash-1017"
-    uc, _, _ = ai(models=[])
-    monkeypatch.setattr(settings, "AI_PROVIDER", "hive")
-    monkeypatch.setattr(settings, "AI_MODEL", model_id)
-    monkeypatch.setattr(settings, "AI_MODELS", model_id)
+    uc, _, _ = ai()
+    monkeypatch.setattr(settings, "AI_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "AI_MODELS", "gemini-3.5-flash")
+    monkeypatch.setattr(settings, "AI_HIVE_MODELS", model_id)
+    monkeypatch.setattr(settings, "HIVE_API_KEY", "configured")
 
     listed = run(uc.models_for(LEARNER))
-    selectable = next(item for item in listed["models"] if item["id"] == model_id)
+    ids = [item["id"] for item in listed["models"]]
 
-    assert listed["source"] == "config"
-    assert selectable["allowed"] is True
+    assert listed["source"] == "config" and listed["default"] == "gemini-3.5-flash"
+    assert ids == ["gemini-3.5-flash", model_id]
+    assert next(item for item in listed["models"] if item["id"] == model_id)["allowed"] is True
     assert run(uc.resolve_model(LEARNER, model_id)) == model_id
+
+
+def test_selecting_hive_or_gemini_routes_to_its_provider(ai, monkeypatch):
+    hive_id = "deepseek-ai/deepseek-v4.1-flash-1017"
+    monkeypatch.setattr(settings, "AI_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "AI_MODELS", hive_id)
+    monkeypatch.setattr(settings, "AI_HIVE_MODELS", hive_id)
+    monkeypatch.setattr(settings, "HIVE_API_KEY", "configured")
+    gemini = FakeModel(models=["gemini-3.5-flash"])
+    hive = FakeModel(models=[hive_id])
+    router = AiModelRouter(gemini, [hive], {hive_id: hive}, {"gemini-": gemini})
+    uc = AiUseCase(FakeStore(), router)
+
+    listed = run(uc.models_for(LEARNER))
+    assert listed["default"] == "gemini-3.5-flash"
+    assert {item["id"] for item in listed["models"]} == {"gemini-3.5-flash", hive_id}
+
+    run(uc.ask(LEARNER, "test_model", contents=[text_turn("Hive")], model=hive_id))
+    run(uc.ask(LEARNER, "test_model", contents=[text_turn("Gemini")], model="gemini-3.5-flash"))
+    assert [call["model"] for call in hive.calls] == [hive_id]
+    assert [call["model"] for call in gemini.calls] == ["gemini-3.5-flash"]
 
 
 def test_the_listing_expires(ai, monkeypatch):

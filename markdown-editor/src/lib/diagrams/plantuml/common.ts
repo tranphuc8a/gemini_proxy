@@ -148,7 +148,8 @@ const ENTITY_SAFE = /[^\w .,:!?()+*/=@%&$-]/
  */
 export function label(text: string): string {
   let out = ''
-  const value = text.length > LINE_MAX ? text.slice(0, LINE_MAX) : text
+  const clean = plainText(text)
+  const value = clean.length > LINE_MAX ? clean.slice(0, LINE_MAX) : clean
   for (let index = 0; index < value.length; index++) {
     const ch = value[index]
     if (ch === '\\' && value[index + 1] === 'n') {

@@ -8,6 +8,9 @@ import pytest
 from src.adapter.factory.ai_factory import get_ai_usecase
 from src.adapter.factory import service_factory
 from src.adapter.factory.service_factory import ServiceFactory
+from src.adapter.output.ai_model_router import AiModelRouter, GeminiChatRouter
+from src.adapter.output.gemini.service.gemini_ai_model import GeminiAiModel
+from src.adapter.output.gemini.service.gemini_service import GeminiService
 from src.adapter.output.litellm.litellm_adapter import (
     HiveAiModel,
     HiveChatService,
@@ -270,6 +273,8 @@ def test_factories_route_ai_features_and_chat_through_litellm(monkeypatch):
 def test_factories_route_ai_features_and_chat_directly_to_hive(monkeypatch):
     monkeypatch.setattr(settings, "AI_PROVIDER", "hive")
     monkeypatch.setattr(settings, "HIVE_API_KEY", "hive-secret")
+    monkeypatch.setattr(settings, "GEMINI_URL", None)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
 
     ai = get_ai_usecase(db=None)
     assert isinstance(ai.model, HiveAiModel)
@@ -277,3 +282,59 @@ def test_factories_route_ai_features_and_chat_directly_to_hive(monkeypatch):
     monkeypatch.setattr(service_factory, "_make_repos_and_ports", lambda db: (None, None, None, None))
     chat = ServiceFactory.get_gemini_input_port(db=None)
     assert isinstance(chat.gemini_output_port, HiveChatService)
+
+
+def test_factory_keeps_gemini_default_and_registers_hive_as_an_extra_model(monkeypatch):
+    hive_id = "deepseek-ai/deepseek-v4.1-flash-1017"
+    monkeypatch.setattr(settings, "AI_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "AI_MODEL", "gemini-3.5-flash")
+    monkeypatch.setattr(settings, "AI_MODELS", "")
+    monkeypatch.setattr(settings, "AI_HIVE_MODELS", hive_id)
+    monkeypatch.setattr(settings, "GEMINI_URL", "https://gemini.test")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "gemini-secret")
+    monkeypatch.setattr(settings, "HIVE_API_KEY", "hive-secret")
+
+    ai = get_ai_usecase(db=None)
+
+    assert isinstance(ai.model, AiModelRouter)
+    assert isinstance(ai.model.primary, GeminiAiModel)
+    assert isinstance(ai.model.routes[hive_id], HiveAiModel)
+
+    monkeypatch.setattr(service_factory, "_make_repos_and_ports", lambda db: (None, None, None, None))
+    chat = ServiceFactory.get_gemini_input_port(db=None)
+    assert isinstance(chat.gemini_output_port, GeminiChatRouter)
+    assert isinstance(chat.gemini_output_port.primary, GeminiService)
+    assert isinstance(chat.gemini_output_port.routes[hive_id], HiveChatService)
+
+
+def test_chat_router_sends_hive_and_gemini_models_to_their_providers():
+    class ChatStub:
+        def __init__(self, answer):
+            self.answer = answer
+
+        async def generate(self, model, history):
+            return self.answer
+
+        async def stream_generate(self, model, history):
+            yield self.answer
+
+        async def stop(self):
+            return None
+
+        async def health_check(self):
+            return True
+
+    hive_id = "deepseek-ai/deepseek-v4.1-flash-1017"
+    gemini = ChatStub("Gemini")
+    hive = ChatStub("Hive")
+    router = GeminiChatRouter(gemini, {hive_id: hive}, {"gemini-": gemini})
+
+    async def check_routes():
+        generated = [
+            await router.generate("gemini-3.5-flash", []),
+            await router.generate(hive_id, []),
+        ]
+        streamed = [part async for part in router.stream_generate(hive_id, [])]
+        return generated, streamed
+
+    assert asyncio.run(check_routes()) == (["Gemini", "Hive"], ["Hive"])

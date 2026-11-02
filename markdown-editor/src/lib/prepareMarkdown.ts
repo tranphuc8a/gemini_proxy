@@ -67,7 +67,7 @@ function longestRun(text: string): number {
  * Source-level rewrites, in a fixed order, none of which may add or remove a line (the preview's `data-line` anchors
  * are source line numbers):
  *   1. front matter → a fenced block                       (`fenceFrontMatter`, only at the start of the document)
- *   2. bare `@startuml … @enduml` → a `plantuml` fence       (md-render task 12, batch M7 -- not yet)
+ *   2. bare `@startuml … @enduml` → a `plantuml` fence       (`fenceBarePlantUml`)
  *   3. maths delimiters as LLMs write them → `$` syntax      (`normalizeMath`)
  * Steps 1–2 must come first: they turn text into fences, and the maths pass leaves fences alone.
  *
@@ -76,7 +76,45 @@ function longestRun(text: string): number {
  * and a paragraph, as in the whole document.
  */
 export function prepareMarkdown(source: string, atStart = true): PreparedMarkdown {
-  return normalizeMath(atStart ? fenceFrontMatter(source) : source)
+  const withFrontMatter = atStart ? fenceFrontMatter(source) : source
+  return normalizeMath(fenceBarePlantUml(withFrontMatter))
+}
+
+/**
+ * Wraps bare PlantUML blocks in Markdown fences without adding/removing lines. Existing Markdown fences are untouched,
+ * and an unmatched @start directive is left as written instead of swallowing the rest of the document.
+ */
+export function fenceBarePlantUml(source: string): string {
+  const lines = source.split('\n')
+  let fence: { char: string; length: number } | null = null
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]
+    const clean = line.endsWith('\r') ? line.slice(0, -1) : line
+    const existingFence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(clean)
+    if (fence) {
+      if (existingFence && existingFence[1][0] === fence.char && existingFence[1].length >= fence.length &&
+          !existingFence[2].trim()) fence = null
+      continue
+    }
+    if (existingFence && (existingFence[1][0] !== '`' || !existingFence[2].includes('`'))) {
+      fence = { char: existingFence[1][0], length: existingFence[1].length }
+      continue
+    }
+    const open = /^ {0,3}(@start(uml|mindmap|wbs)\b.*)$/i.exec(clean)
+    if (!open) continue
+    const ending = new RegExp(`^ {0,3}@end${open[2]}\\b`, 'i')
+    let close = index + 1
+    while (close < lines.length && !ending.test(lines[close].replace(/\r$/, ''))) close++
+    if (close === lines.length) continue
+    const indent = /^ */.exec(clean)?.[0] ?? ''
+    const content = lines.slice(index + 1, close).join('\n')
+    const ticks = '`'.repeat(Math.max(3, longestRun(content) + 1))
+    const newline = (value: string) => value.endsWith('\r') ? '\r' : ''
+    lines[index] = `${indent}${ticks}plantuml${newline(line)}`
+    lines[close] = `${indent}${ticks}${newline(lines[close])}`
+    index = close
+  }
+  return lines.join('\n')
 }
 
 const blockCache = new Map<string, PreparedMarkdown>()

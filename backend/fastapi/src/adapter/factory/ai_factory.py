@@ -2,6 +2,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.adapter.output.gemini.service.gemini_ai_model import GeminiAiModel
+from src.adapter.output.ai_model_router import AiModelRouter
 from src.adapter.output.litellm.litellm_adapter import HiveAiModel, LiteLLMAiModel
 from src.adapter.output.mysql.db.base import get_async_session_dependency
 from src.adapter.factory.course_factory import get_course_usecase
@@ -24,18 +25,33 @@ from src.application.usecases.ai_study_usecase import AiStudyUseCase
 from src.application.usecases.ai_usecase import AiUseCase
 from src.application.usecases.ai_wiki_usecase import AiWikiUseCase
 from src.application.usecases.course_usecase import CourseUseCase
-from src.application.config.config import selected_ai_provider, settings
+from src.application.config.config import configured_hive_model_ids, selected_ai_provider, settings
 
 
 def get_ai_usecase(db: AsyncSession = Depends(get_async_session_dependency)) -> AiUseCase:
     """One use case per request, bound to that request's session."""
     provider = selected_ai_provider()
     if provider == "hive":
-        model = HiveAiModel()
+        primary = HiveAiModel()
     elif provider == "litellm":
-        model = LiteLLMAiModel()
+        primary = LiteLLMAiModel()
     else:
-        model = GeminiAiModel()
+        primary = GeminiAiModel()
+
+    providers = [primary]
+    routes = {}
+    prefixes = {}
+    if settings.HIVE_API_BASE and settings.HIVE_API_KEY:
+        hive = primary if provider == "hive" else HiveAiModel()
+        if hive is not primary:
+            providers.append(hive)
+        routes.update({model: hive for model in configured_hive_model_ids()})
+    if settings.GEMINI_URL and settings.GEMINI_API_KEY and provider == "hive":
+        gemini = GeminiAiModel()
+        providers.append(gemini)
+        prefixes["gemini-"] = gemini
+
+    model = AiModelRouter(primary, providers, routes, prefixes) if len(providers) > 1 else primary
     return AiUseCase(AiRepository(db), model)
 
 

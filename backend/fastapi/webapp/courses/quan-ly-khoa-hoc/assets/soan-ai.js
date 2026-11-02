@@ -4,7 +4,7 @@
    1. Nguồn: chủ đề, và tuỳ chọn văn bản dán vào, URL trang web (hoặc PDF) công
       khai, tệp PDF ≤ 3 MB → POST /ai/draft/outline → dàn ý.
    2. Dàn ý sửa được: tên khoá, slug, mô tả; đổi tên phần / bài, bỏ chọn bài.
-   3. Soạn từng bài (POST /ai/draft/lesson, hai bài một lúc; bài lỗi bấm soạn lại)
+   3. Soạn từng bài (POST /ai/draft/lesson, tuần tự để giảm burst limit; bài lỗi bấm soạn lại)
       → ghép thành bundle → POST /courses/import?slug=… với published: false.
       Khoá mở ra để đọc lại, sửa, rồi mới xuất bản.
    Dàn ý và các bài đã soạn được cất trên máy này: tải lại trang không mất những
@@ -14,20 +14,72 @@
 "use strict";
 var QL = window.QL, S = QL.S, $ = QL.$, $$ = QL.$$, esc = QL.esc;
 var PDF_MAX = 3 * 1024 * 1024;           /* thân request của Vercel tối đa 4,5 MB (base64 nở thêm 1/3) */
-var CUNG_LUC = 2;
+var CUNG_LUC = 1;
 var TU_RIENG = ["admin", "import", "export", "search", "trash"];
 var TRINH_DO = [["co-ban", "Cơ bản — người mới bắt đầu"], ["trung-cap", "Trung cấp — đã có nền tảng"],
                 ["nang-cao", "Nâng cao — muốn đi sâu"]];
+var modelCatalog = null, modelRequest = null, modelError = "";
 
 function moi() {
-  return { buoc: "nguon", vao: { topic: "", text: "", url: "", level: "co-ban", lessons: 8, notes: "" },
+  return { buoc: "nguon", vao: { topic: "", text: "", url: "", level: "co-ban", lessons: 8, notes: "",
+                                  detail: "economy" },
            danY: null, nguon: null, khoa: null, bai: {} };
 }
 var D = QL.LS.get("soan-ai", null) || moi();
+if (!D.vao.detail) D.vao.detail = "economy";
 var pdf = null;                           /* {ten, b64} */
 var dangSoan = false, dungSoan = false;
 function cat() { QL.LS.set("soan-ai", D); }
 function khoaBai(i, j) { return i + "." + j; }
+
+function modelControl() {
+  return '<label class="f">Model cho các tính năng AI<select id="saModel">' +
+    '<option value="">Đang tải danh sách model…</option></select>' +
+    '<span class="goi-y" id="saModelHint">Lựa chọn này dùng chung với các tính năng AI khác trên máy chủ.</span></label>';
+}
+function detailControl(id, name) {
+  return '<label class="f">Độ dài bài học<select' + (id ? ' id="' + id + '"' : ' name="' + name + '"') + '>' +
+    '<option value="economy"' + (D.vao.detail === "economy" ? " selected" : "") +
+      '>Tiết kiệm token — khoảng 500–800 từ (mặc định)</option>' +
+    '<option value="detailed"' + (D.vao.detail === "detailed" ? " selected" : "") +
+      '>Chi tiết — khoảng 900–1500 từ</option></select>' +
+    '<span class="goi-y">Áp dụng cho bài học; dàn ý không bị ảnh hưởng.</span></label>';
+}
+function taiModels() {
+  var select = $("#saModel"), hint = $("#saModelHint");
+  if (!select) return;
+  function hien() {
+    if (!$("#saModel")) return;
+    select = $("#saModel"); hint = $("#saModelHint");
+    var current = QL.model(), models = modelCatalog && modelCatalog.models || [];
+    select.innerHTML = '<option value="">Mặc định máy chủ (' + esc(modelCatalog && modelCatalog.default || "đang cấu hình") + ")</option>" +
+      models.map(function (m) {
+        return '<option value="' + esc(m.id) + '"' + (m.allowed ? "" : " disabled") + ">" +
+          esc(m.label || m.id) + (m.default ? " — mặc định" : "") + (m.allowed ? "" : " — cần quyền") + "</option>";
+      }).join("");
+    if (current && !models.some(function (m) { return m.id === current; })) {
+      select.insertAdjacentHTML("beforeend", '<option value="' + esc(current) + '">' +
+        esc(current) + " — model đang chọn</option>");
+    }
+    select.value = current;
+    hint.textContent = modelError ? "Không tải được danh sách model: " + modelError :
+      "Chọn model khả dụng; lựa chọn được dùng chung với các tính năng AI khác trên máy chủ này.";
+    select.onchange = function () {
+      QL.model(select.value);
+      hint.textContent = "Đã lưu lựa chọn model dùng chung cho các tính năng AI trên máy chủ này.";
+    };
+  }
+  if (modelCatalog || modelError) { hien(); return; }
+  if (modelRequest) { modelRequest.then(hien); return; }
+  modelRequest = QL.api("GET", "/ai/models").then(function (models) {
+    modelCatalog = models;
+    modelRequest = null;
+  }, function (e) {
+    modelError = e.message;
+    modelRequest = null;
+  });
+  modelRequest.then(hien);
+}
 
 QL.moSoanAI = function () {
   return QL.boQua().then(function (ok) {
@@ -57,7 +109,8 @@ function veNguon() {
       '<div class="grid2"><label class="f">Trình độ người học<select name="level">' + TRINH_DO.map(function (t) {
         return '<option value="' + t[0] + '"' + (t[0] === v.level ? " selected" : "") + ">" + esc(t[1]) + "</option>";
       }).join("") + "</select></label>" +
-      '<label class="f">Số bài (2–24)<input type="number" name="lessons" min="2" max="24" value="' + (+v.lessons || 8) + '"></label></div>' +
+      '<label class="f">Số bài (2–24)<input type="number" name="lessons" min="2" max="24" value="' + (+v.lessons || 8) + '"></label>' +
+      modelControl() + detailControl("", "detail") + "</div>" +
       "<details" + (v.text || v.url || pdf ? " open" : "") + "><summary>Tài liệu nguồn (tuỳ chọn) — khoá học sẽ bám nội dung tài liệu</summary>" +
         '<div class="stack" style="margin-top:10px">' +
         '<label class="f">Dán văn bản<textarea name="text" rows="6" maxlength="200000">' + esc(v.text) + "</textarea>" +
@@ -97,7 +150,8 @@ function veNguon() {
     e.preventDefault();
     D.vao = {
       topic: f.topic.value.trim(), text: f.text.value.trim(), url: f.url.value.trim(), level: f.level.value,
-      lessons: Math.max(2, Math.min(24, parseInt(f.lessons.value, 10) || 8)), notes: f.notes.value.trim()
+      lessons: Math.max(2, Math.min(24, parseInt(f.lessons.value, 10) || 8)), notes: f.notes.value.trim(),
+      detail: f.detail.value
     };
     cat();
     var v = D.vao;
@@ -119,6 +173,8 @@ function veNguon() {
       nut.textContent = "Lập dàn ý";
     });
   });
+  f.detail.addEventListener("change", function () { D.vao.detail = f.detail.value; cat(); });
+  taiModels();
 }
 
 /* ---------------- 2. dàn ý ---------------- */
@@ -156,6 +212,7 @@ function veDanY() {
   if (ng.chars) nguon.push(Number(ng.chars).toLocaleString("vi-VN") + " ký tự văn bản" + (ng.cut ? " (đã cắt bớt)" : ""));
   $("#main").innerHTML = '<div class="stack rong"><h1 style="margin:0">✨ Dàn ý khoá học</h1>' +
     (nguon.length ? '<p class="banner" style="margin:0">Dựa trên: ' + nguon.join(", ") + "</p>" : "") +
+    '<div class="card grid2">' + modelControl() + detailControl("saDetail", "") + "</div>" +
     '<div class="card stack rong"><div class="grid2">' +
       '<label class="f">Tên khoá<input type="text" data-k="title" maxlength="120" value="' + esc(k.title) + '"></label>' +
       '<label class="f">Slug (địa chỉ của khoá)<input type="text" class="mono" data-k="slug" maxlength="63" value="' + esc(k.slug) + '">' +
@@ -199,6 +256,7 @@ function veDanY() {
     cat();
   };
   m.onchange = function (e) {
+    if (e.target.id === "saDetail") { D.vao.detail = e.target.value; cat(); return; }
     var c = e.target.dataset.c;
     if (!c) return;
     var ij = c.split(".");
@@ -221,6 +279,7 @@ function veDanY() {
     QL.xacNhan("Bỏ bản nháp này?", "Dàn ý và các bài AI đã soạn sẽ mất (không ảnh hưởng khoá nào đã tạo).", { nut: "Bỏ", nguyHiem: true })
       .then(function (ok) { if (!ok) return; D = moi(); pdf = null; QL.LS.del("soan-ai"); ve(); });
   });
+  taiModels();
 }
 
 /* ---------------- 3. soạn từng bài, rồi tạo khoá ---------------- */
@@ -259,7 +318,7 @@ function soan() {
           QL.api("POST", "/ai/draft/lesson", {
             course: { title: k.title.trim(), description: k.description || "" }, outline: danY, part: v.p.title,
             lesson: { title: v.l.title, summary: v.l.summary || "", points: v.l.points || [], notes: v.l.notes || "" },
-            level: D.vao.level, notes: D.vao.notes || ""
+            level: D.vao.level, notes: D.vao.notes || "", detail: D.vao.detail || "economy"
           }).then(function (r) {
             D.bai[v.k] = { md: r.md };
             xong++;

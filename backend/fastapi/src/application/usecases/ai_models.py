@@ -22,7 +22,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.application.config.config import settings
+from src.application.config.config import selected_ai_provider, settings
 
 #: Used when the listing is unavailable: the text models the live API offered on 2026-10-08.
 FALLBACK: Tuple[str, ...] = (
@@ -121,12 +121,33 @@ def _configured() -> List[str]:
     return [m.strip() for m in raw.split(",") if valid_id(m.strip())]
 
 
+def _configured_hive() -> List[str]:
+    if not settings.HIVE_API_BASE or not settings.HIVE_API_KEY:
+        return []
+    raw = str(getattr(settings, "AI_HIVE_MODELS", "") or "")
+    return [m.strip() for m in raw.split(",") if valid_id(m.strip())]
+
+
+def _is_mixed_provider_setup() -> bool:
+    if not settings.HIVE_API_BASE or not settings.HIVE_API_KEY:
+        return False
+    has_gemini = bool(settings.GEMINI_URL and settings.GEMINI_API_KEY)
+    has_litellm = bool(settings.LITELLM_API_BASE and settings.LITELLM_MASTER_KEY)
+    provider = selected_ai_provider()
+    return (provider == "hive" and has_gemini) or (provider != "hive" and (has_gemini or has_litellm))
+
+
 async def catalog(port: Any) -> Tuple[List[Dict[str, Any]], str]:
     """(models, source) — source is "config", "api" or "fallback". The default model is always included."""
     now = time.time()
     pinned = _configured()
+    # Older direct-Hive setup instructions pinned only namespaced Hive IDs in
+    # AI_MODELS. In a mixed deployment, treat that Hive-only list as provider
+    # configuration so Gemini's live catalog is retained alongside it.
+    if pinned and _is_mixed_provider_setup() and all("/" in model for model in pinned):
+        pinned = []
     if pinned:
-        models, source = [_describe(m) for m in pinned], "config"
+        models, source = [_describe(m) for m in dict.fromkeys([*pinned, *_configured_hive()])], "config"
     else:
         hit = _CACHE.get("catalog")
         if hit and hit["until"] > now:

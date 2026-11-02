@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.application.config.config import settings
+from src.application.config.config import configured_hive_model_ids
 from src.application.exceptions.exceptions import AppException, BadGatewayError
 from src.application.ports.output.ai_output_port import AiModelOutputPort
 from src.application.ports.output.gemini_output_port import GeminiOutputPort
@@ -327,11 +328,7 @@ class HiveClient(LiteLLMClient):
         return hive_payload
 
     async def list_models(self) -> List[Dict[str, Any]]:
-        configured = str(settings.AI_MODELS or "").strip()
-        model_ids = [item.strip() for item in configured.split(",") if item.strip()]
-        if not model_ids and str(settings.AI_MODEL or "").strip():
-            model_ids = [str(settings.AI_MODEL).strip()]
-        return [{"id": model_id, "label": model_id} for model_id in model_ids]
+        return [{"id": model_id, "label": model_id} for model_id in configured_hive_model_ids()]
 
 
 class LiteLLMAiModel(AiModelOutputPort):

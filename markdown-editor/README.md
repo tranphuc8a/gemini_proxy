@@ -18,7 +18,9 @@ a file tree, and optional sync with the FastAPI backend in this repository.
 
 ### Preview
 - **GitHub Flavored Markdown**: tables, task lists, footnotes, strikethrough
-- **KaTeX maths**, **Mermaid diagrams** (loaded on demand), **syntax-highlighted code**
+- **KaTeX maths**, **Mermaid diagrams** (loaded on demand), **PlantUML / PUML / UML diagrams**
+  (translated offline to Mermaid for common sequence, class, state, activity, use-case, component and mind-map syntax),
+  **syntax-highlighted code**
 - **Sanitised inline HTML**, so a document from the shared backend cannot inject scripts
 - **Line-accurate scroll sync** in both directions, plus double-click to jump between a
   rendered block and the source line that produced it
