@@ -1,0 +1,21 @@
+{
+  "title": "Terminal Profiles",
+  "description": "Quản lý hồ sơ máy chủ theo nhóm: CRUD, SSH, Local Shell, Telnet, Serial, tags, xác thực bằng ID tham chiếu và color scheme. Tìm nhanh Ctrl+K; Connect mở terminal mô phỏng, hồ sơ lưu cục bộ.",
+  "tags": [
+    "terminal",
+    "ssh",
+    "telnet",
+    "serial",
+    "local-shell",
+    "server",
+    "profiles",
+    "workspace",
+    "credential-reference",
+    "tags",
+    "local-storage",
+    "react",
+    "typescript",
+    "tranphuc8a"
+  ],
+  "icon": "⌘"
+}

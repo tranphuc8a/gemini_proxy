@@ -52,6 +52,7 @@ const APPS = [
   { name: 'mongo-administrator', dest: 'tranphuc8a/mongo-administrator' },
   { name: 'graphuc', dest: 'tranphuc8a/graphuc' },
   { name: 'casio-fx580vnx', dest: 'tranphuc8a/casio-fx580vnx' },
+  { name: 'terminal-profiles', dest: 'tranphuc8a/terminal-profiles' },
 ]
 
 /**
