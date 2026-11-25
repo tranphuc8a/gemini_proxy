@@ -3,7 +3,7 @@ name: ban-do-ung-dung
 description: Bản đồ mọi ứng dụng web của dự án gemini_proxy — mỗi app làm gì, viết tay hay bản build, mã nguồn nằm đâu, dùng API nào, kiểm bằng gì, đã có AI gì, đang ở trạng thái nào. Đọc trước khi sửa, thêm tính năng hay tìm hiểu bất kỳ app nào (chi tiêu, khoá học, OPIc, markdown, JSON, SQL/Mongo, Postman, chat, đấu trường, lab…).
 ---
 
-# Bản đồ ứng dụng (cập nhật 2026-10-17)
+# Bản đồ ứng dụng (cập nhật 2026-11-02)
 
 Gốc phục vụ: `backend/fastapi/webapp/` → URL `/webapp/<đường dẫn>/`. `/webapp/` chuyển về cổng `_portal/portal.html`.
 **V** = viết tay (nguồn = bản phục vụ, không build). **B** = bản build React/Vite (nguồn ở thư mục gốc repo, xuất bản bằng
@@ -26,6 +26,7 @@ Gốc phục vụ: `backend/fastapi/webapp/` → URL `/webapp/<đường dẫn>/
 | `tranphuc8a/postman-lite-pro` | Máy khách API kiểu Postman | B · `postman-lite/` | `/proxy/*`, `/postman/*`, `/ai/http` | vitest (5) | Giải thích response, sinh test `pm.*` | worker chạy test còn khe `import()` cần CSP |
 | `tranphuc8a/graphuc` | Vẽ đồ thị cho cấu trúc dữ liệu/thuật toán | B · `graphuc/` | `/graphs` | vitest (5) | không | — |
 | `tranphuc8a/casio-fx580vnx` | Giả lập máy tính Casio fx-580VN X | B · `casio-fx580vnx/` | không | vitest (3) | không | — |
+| `tranphuc8a/terminal-profiles` | Quản lý hồ sơ terminal theo nhóm; lọc SSH/Local Shell/Telnet/Serial, Ctrl+K có điều hướng bàn phím, CRUD, ghim/gần đây, nhóm gập/mở + kéo-thả, JSON import/export (mask/mã hóa), nhập OpenSSH config | B · `terminal-profiles/` | không | vitest, type-check, lint; build qua `scripts/build-webapps.mjs` | không | Lưu cục bộ; password/key không lưu (chỉ keyId); Connect là mô phỏng; SSH Include/wildcard không được mở rộng |
 | `tranphuc8a/chi-tieu` | Sổ chi tiêu offline **cũ** (khác `quan-ly-chi-tieu`) | V | không | `kiem.js` | không | Không đụng; giữ nguyên |
 | `tranphuc8a/design-pattern` | Tra nhanh mẫu thiết kế | V | không | `kiem.js` | không | Tài liệu tham khảo |
 | `tranphuc8a/light-grid-{v1,v2,v3,shared}` | Trò Lights Out: playground / lab / GF(2) | V | không | — | không | — |
