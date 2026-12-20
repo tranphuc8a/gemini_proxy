@@ -471,3 +471,19 @@ def test_a_save_that_loses_to_a_delete_is_a_404_not_a_conflict(tmp_path):
             await uc.save_workspace(created.id, created.access_key, save_request(1, {"x": 1}))
 
     arun(scenario())
+
+
+def test_nan_is_refused_instead_of_poisoning_the_workspace():
+    """NaN would be stored but can never be sent back as JSON: every later read of the workspace would fail."""
+    from src.application.exceptions.exceptions import AppException
+    from src.application.usecases.spending_usecase import SpendingUseCase
+
+    uc = SpendingUseCase.__new__(SpendingUseCase)
+    uc._max_bytes = 1000
+    try:
+        uc._check_data({"transactions": [{"amount": float("nan")}]})
+    except AppException as exc:
+        assert exc.status_code == 400
+    else:
+        raise AssertionError("NaN accepted")
+    uc._check_data({"transactions": [{"amount": 1}]})

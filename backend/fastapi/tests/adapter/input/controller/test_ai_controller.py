@@ -245,9 +245,29 @@ def test_the_spending_book_route_over_http(client, monkeypatch):
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     t = r.json()["transactions"][0]
     assert t["amount"] == 57000 and t["participants"] == [{"id": "p_me"}, {"id": "p_x"}] and t["categoryId"] == "c_food"
-    for bad in ({**ask, "text": ""}, {**ask, "text": "x" * 6001}, {**ask, "today": "08/10/2026"},
+    for bad in ({**ask, "text": "x" * 6001}, {**ask, "today": "08/10/2026"}, {**ask, "images": [{"mime": "image/png", "data": "QUJD"}] * 5},
                 {**ask, "categories": [{"id": "c", "name": "A", "kind": "transfer"}]}, {k: v for k, v in ask.items() if k != "me"}):
         assert client.post(f"{AI}/spending", json=bad, headers=admin).status_code == 422
+    # Text is optional now that pictures can be sent — but one of the two must be there, and a picture must be a picture.
+    assert client.post(f"{AI}/spending", json={**ask, "text": ""}, headers=admin).status_code == 400
+    assert client.post(f"{AI}/spending", json={**ask, "text": "", "images": [{"mime": "image/gif", "data": "QUJD"}]}, headers=admin).status_code == 400
+
+
+def test_the_spending_report_route_over_http(client, monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_URL", "https://gemini.test/v1beta/models/gemini-2.5-flash:generateContent")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "k")
+    answer = {"headline": "Ổn", "summary": "Chi 1.000.000 ₫.", "insights": [{"kind": "good", "title": "Tiết kiệm", "detail": "Dư 500.000 ₫"}],
+              "actions": ["Giữ nhịp"], "answer": ""}
+    app.dependency_overrides[get_ai_usecase] = lambda: AiUseCase(FakeStore(), FakeModel([json.dumps(answer)]))
+    admin = {"X-Admin-Key": ADMIN_KEY}
+    ask = {"period": "Tháng 10/2026", "figures": {"chi": 1000000, "thu": 1500000}, "question": ""}
+
+    assert client.post(f"{AI}/spending/report", json=ask).status_code == 403
+    r = client.post(f"{AI}/spending/report", json=ask, headers=admin)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.json()["headline"] == "Ổn" and r.json()["insights"][0]["kind"] == "good"
+    for bad in ({**ask, "period": ""}, {**ask, "figures": [1, 2]}, {**ask, "question": "x" * 401}, {"period": "x"}):
+        assert client.post(f"{AI}/spending/report", json=bad, headers=admin).status_code == 422
 
 
 def test_the_code_explain_route_over_http(client, monkeypatch):

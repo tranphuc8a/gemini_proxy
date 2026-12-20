@@ -12,7 +12,8 @@
     POST /ai/mongo      a question → find / aggregate for one collection, flagged      [Mongo admin session]
     POST /ai/http       explain a response, or write `pm.*` tests for it (Postman Lite)
     POST /ai/chat       one stateless answer from a chosen model (the chat's "compare")
-    POST /ai/spending   free text → proposed transactions for the spending book (nothing is saved)
+    POST /ai/spending   free text and/or pictures → proposed transactions for the spending book (nothing is saved)
+    POST /ai/spending/report   the page's own totals for a period → a narrated report (text only)
     GET  /ai/models     the Gemini models this caller may pick (X-AI-Model), newest first
     POST /ai/review     grade a learner's answer to a review card (0–5 for SM-2)
     POST /ai/hint       a hint, level 1–3, for a self-checked code exercise that fails
@@ -34,7 +35,7 @@ Answers are bare JSON like the course API; errors use the common envelope with
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse
@@ -284,15 +285,29 @@ class MarkdownFormat(BaseModel):
     hint: str = Field(default="", max_length=300)
 
 
+class SpendingImage(BaseModel):
+    mime: str = Field(..., min_length=1, max_length=60)
+    # Base64; all pictures of one call stay under ~3 MB decoded (Vercel caps the request body at 4.5 MB).
+    data: str = Field(..., min_length=1, max_length=4_200_000)
+
+
 class SpendingAsk(BaseModel):
-    """The text, and the names the answer may refer to (the page's own lists, no amounts)."""
-    text: str = Field(..., min_length=1, max_length=SPENDING_TEXT_CHARS)
+    """The text and/or pictures, and the names the answer may refer to (the page's own lists, no amounts)."""
+    text: str = Field(default="", max_length=SPENDING_TEXT_CHARS)
+    images: List[SpendingImage] = Field(default_factory=list, max_length=4)
     today: dt.date
     me: RefId
     categories: List[SpendingCategory] = Field(default_factory=list, max_length=120)
     accounts: List[SpendingRef] = Field(default_factory=list, max_length=60)
     people: List[SpendingRef] = Field(default_factory=list, max_length=200)
     groups: List[SpendingGroup] = Field(default_factory=list, max_length=50)
+
+
+class SpendingReport(BaseModel):
+    """Totals the page computed for one period (the server never sees the book itself)."""
+    period: str = Field(..., min_length=1, max_length=80)
+    figures: Dict[str, Any]
+    question: str = Field(default="", max_length=400)
 
 
 WikiTag = Annotated[str, Field(max_length=wiki_ai.TAG_CHARS)]
@@ -453,10 +468,18 @@ async def ai_chat(body: ChatCompare, caller: AiCaller = Depends(ai_caller),
 async def ai_spending(body: SpendingAsk, caller: AiCaller = Depends(ai_caller),
                       uc: AiSpendingUseCase = Depends(get_ai_spending_usecase)):
     out = await uc.parse(caller, text=body.text, today=body.today, me=body.me,
+                         images=[i.model_dump() for i in body.images],
                          categories=[c.model_dump() for c in body.categories],
                          accounts=[a.model_dump() for a in body.accounts],
                          people=[p.model_dump() for p in body.people],
                          groups=[g.model_dump() for g in body.groups])
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/spending/report")
+async def ai_spending_report(body: SpendingReport, caller: AiCaller = Depends(ai_caller),
+                             uc: AiSpendingUseCase = Depends(get_ai_spending_usecase)):
+    out = await uc.report(caller, period=body.period, figures=body.figures, question=body.question)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
