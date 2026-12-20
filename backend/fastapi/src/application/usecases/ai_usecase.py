@@ -351,8 +351,8 @@ class AiUseCase:
             raise BadGatewayError("AI trả lời quá dài và bị cắt — thử hỏi ngắn hơn")
         try:
             result = parse(completion.text)
-        except (ValueError, RecursionError) as exc:
-            logger.warning("AI answer for %s did not parse: %s", feature, exc)
+        except Exception as exc:  # noqa: BLE001 - whatever shape the model sent, an unusable answer is a 502, never a 500
+            logger.warning("AI answer for %s did not parse: %r", feature, exc)
             raise BadGatewayError("AI trả lời sai định dạng — thử lại") from exc
         if cache and completion.text:
             await self._remember(cache, feature, completion.text)

@@ -76,7 +76,8 @@ class SpendingUseCase(SpendingInputPort):
         if not isinstance(data, dict):
             raise BadRequestError("Dữ liệu phải là một đối tượng JSON")
         try:
-            size = len(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+            # allow_nan=False: NaN/Infinity would be stored but can never be sent back as JSON (a poisoned workspace).
+            size = len(json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8"))
         except (TypeError, ValueError) as exc:
             raise BadRequestError("Dữ liệu không thể chuyển thành JSON") from exc
         if size > self._max_bytes:
