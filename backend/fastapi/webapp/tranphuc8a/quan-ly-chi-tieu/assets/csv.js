@@ -89,12 +89,13 @@
       out.error = "Thiếu cột bắt buộc: ngay, so_tien (dòng đầu phải là tiêu đề cột)"; return out;
     }
     var me = doc.settings.meId || "p_me";
-    var known = { categories: {}, accounts: {}, people: {}, groups: {} };
+    function bag() { return { categories: Object.create(null), accounts: Object.create(null), people: Object.create(null), groups: Object.create(null) }; }
+    var known = bag();
     doc.categories.forEach(function (c) { known.categories[c.kind + "|" + T.fold(c.name)] = c.id; });
     doc.accounts.forEach(function (a) { known.accounts[T.fold(a.name)] = a.id; });
     doc.people.forEach(function (p) { known.people[T.fold(p.name)] = p.id; });
     (doc.groups || []).forEach(function (g) { known.groups[T.fold(g.name)] = g.id; });
-    var pending = { categories: {}, accounts: {}, people: {}, groups: {} };
+    var pending = bag();
 
     function ref(kind, name, extra) {          // tra id theo tên; chưa có thì hẹn tạo
       var key = (kind === "categories" ? extra + "|" : "") + T.fold(name);
@@ -117,7 +118,8 @@
       out.rows.push(row);
       var date = D.parseUser(get(r, "ngay"), today || D.today());
       var amount = M.parse(get(r, "so_tien"), { smallAsThousand: false });
-      var loai = TYPE_IN[T.fold(get(r, "loai")) || "chi"];
+      var loaiKey = T.fold(get(r, "loai")) || "chi";
+      var loai = Object.prototype.hasOwnProperty.call(TYPE_IN, loaiKey) ? TYPE_IN[loaiKey] : undefined;
       if (!date) row.errors.push("Ngày không hợp lệ: '" + get(r, "ngay") + "'");
       if (!amount.ok || amount.value <= 0) row.errors.push("Số tiền không hợp lệ: '" + get(r, "so_tien") + "'");
       if (!loai) row.errors.push("Loại không hợp lệ: '" + get(r, "loai") + "' (chi, thu, chuyen, nhan-no, tra-no)");
@@ -139,11 +141,12 @@
       }
       var chia = get(r, "chia");
       if (chia && tx.type === "expense") {
-        var shares = {}, sum = 0, bad = false;
+        var shares = Object.create(null), sum = 0, bad = false;
         chia.split(";").forEach(function (part) {
           var kv = part.split("="), name = (kv[0] || "").trim(), v = M.parse(kv[1] || "", { smallAsThousand: false });
           if (!name || !v.ok || v.value < 0) { bad = true; return; }
-          shares[ref("people", name)] = v.value; sum += v.value;
+          var pid = ref("people", name);
+          shares[pid] = (shares[pid] || 0) + v.value; sum += v.value;       // hai tên bỏ dấu trùng nhau = một người → cộng dồn
         });
         if (bad || sum !== tx.amount) row.errors.push("Cột chia không hợp lệ hoặc tổng phần (" + sum + ") khác số tiền (" + tx.amount + ")");
         else {

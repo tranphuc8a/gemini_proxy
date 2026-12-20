@@ -47,7 +47,7 @@ APP = os.path.join(BE, "webapp", "tranphuc8a", "quan-ly-chi-tieu")
 APP_URL = "/webapp/tranphuc8a/quan-ly-chi-tieu/"
 OUT = os.path.join(HERE, "out")
 PY = os.path.join(BE, ".venv", "Scripts", "python.exe")
-if not os.path.exists(PY):
+if os.name != "nt" or not os.path.exists(PY):      # .venv là của Windows; trên Linux/macOS dùng chính Python đang chạy (vd .venv-ubuntu)
     PY = sys.executable
 
 G, R, Y, C, X = "\033[32m", "\033[31m", "\033[33m", "\033[36m", "\033[0m"

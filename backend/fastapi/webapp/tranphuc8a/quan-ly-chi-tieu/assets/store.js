@@ -79,11 +79,14 @@
     }
 
     function saveCfg() { sSet(K.cfg, JSON.stringify(st.cfg)); }
-    function saveConn() { if (st.conn) sSet(K.conn(st.conn.backend), JSON.stringify(st.conn)); }
+    /* Số phiên bản (revision) chỉ được ghi xuống khi SỔ tương ứng đã ghi được: nếu sổ không ghi được (đầy bộ nhớ)
+       mà revision vẫn tiến, lần mở sau sẽ là "sổ cũ + revision mới" và lần lưu kế tiếp đè mất dữ liệu của thiết bị khác. */
+    function saveConn() { if (st.conn && st.docSaved !== false) sSet(K.conn(st.conn.backend), JSON.stringify(st.conn)); }
     function saveDoc() {
       var json = JSON.stringify(st.doc);
       st.bytes = json.length;
       var ok = sSet(K.doc(st.cfg.mode), json);
+      st.docSaved = ok;
       setStatus({ localError: ok ? "" : "Bộ nhớ trình duyệt đầy hoặc bị chặn — dữ liệu mới CHƯA được lưu trên máy này. Hãy sao lưu JSON ngay." });
       return ok;
     }
@@ -151,7 +154,7 @@
         st.conn = loadConn(st.cfg.mode);
         if (!st.conn) st.cfg.mode = "local";    // mất khoá kết nối → quay về máy này, không bỏ rơi dữ liệu
       }
-      st.doc = loadDoc(st.cfg.mode) || M.emptyDoc(M.nowIso(now()));
+      st.doc = loadDoc(st.cfg.mode) || M.emptyDoc();
       st.bytes = null;
       if (st.cfg.mode !== "local") {
         var dirty = !!st.conn.dirty;
@@ -170,6 +173,7 @@
     function mutate(fn) {
       var next = fn(st.doc);
       if (!next || next === st.doc) return st.doc;
+      sDel(K.undo(st.cfg.mode));          // đã sửa tiếp thì "hoàn tác thay sổ" không còn đúng nghĩa nữa
       st.doc = next;
       st.version++;
       saveDoc();
@@ -274,7 +278,7 @@
       st.cfg.mode = backend; st.conn = conn;
       if (doc) st.doc = doc;
       st.version++;
-      saveCfg(); saveConn(); saveDoc();
+      saveCfg(); saveDoc(); saveConn();
     }
 
     /**
@@ -365,15 +369,19 @@
     /* ---------------------------------------------------- thay cả sổ / sao lưu */
     /** Thay toàn bộ sổ (khôi phục, nhập). Giữ bản cũ để hoàn tác MỘT bước. */
     function replaceDoc(next, why) {
-      sSet(K.undo(st.cfg.mode), JSON.stringify(st.doc));
-      st.doc = next; st.version++;
+      // Không giữ được bản cũ thì xoá luôn khoá hoàn tác — kẻo lần hoàn tác sau lại lấy một bản cũ hơn nữa.
+      if (!sSet(K.undo(st.cfg.mode), JSON.stringify(st.doc))) sDel(K.undo(st.cfg.mode));
+      // Đang đồng bộ: "thay sổ" phải là các bản ghi MỚI HƠN + bia mộ, nếu không thiết bị khác gộp lại sẽ làm sống dậy mọi thứ.
+      st.doc = st.conn ? M.revert(st.doc, next, st.doc, M.nowIso(now())) : next;
+      st.version++;
       saveDoc(); afterChange(why || "replace");
     }
     function canUndoReplace() { return sGet(K.undo(st.cfg.mode)) !== null; }
     function undoReplace() {
       var raw = sGet(K.undo(st.cfg.mode)), p = raw === null ? { ok: false } : safeJson(raw);
       if (!p.ok) return false;
-      st.doc = M.normalize(p.value, M.nowIso(now())).doc; st.version++;
+      var old = M.normalize(p.value, M.nowIso(now())).doc;
+      st.doc = st.conn ? M.revert(st.doc, old, st.doc, M.nowIso(now())) : old; st.version++;
       sDel(K.undo(st.cfg.mode));
       saveDoc(); afterChange("undo-replace");
       return true;

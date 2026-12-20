@@ -15,7 +15,7 @@
 "use strict";
 const path = require("path");
 const A = (f) => path.join(__dirname, "assets", f);
-["text.js", "money.js", "dates.js", "model.js", "ledger.js", "parser.js", "sync.js", "csv.js", "charts.js", "store.js"].forEach((f) => require(A(f)));
+["theme.js", "text.js", "money.js", "dates.js", "model.js", "ledger.js", "parser.js", "sync.js", "csv.js", "charts.js", "store.js"].forEach((f) => require(A(f)));
 const QL = globalThis.QL;
 
 let hong = 0, dat = 0;
@@ -872,6 +872,7 @@ nhom("store · đồng bộ với máy chủ giả (đúng hợp đồng /spendi
     return { eng, timers, lich };
   }
   const chi = (id, amount, at) => (d) => Mo.upsert(d, "transactions", { id, type: "expense", date: "2026-10-05", amount, categoryId: "c_food", accountId: "a_cash", note: id, tags: [] }, at);
+  const ids = (d) => d.transactions.map((t) => t.id).join(",");
   const T1 = "2026-10-05T01:00:01.000Z", T2 = "2026-10-05T01:00:02.000Z", T3 = "2026-10-05T01:00:03.000Z";
 
   (async function () {
@@ -1064,6 +1065,44 @@ nhom("store · đồng bộ với máy chủ giả (đúng hợp đồng /spendi
     kiem("backends · mất mạng → báo network, không ném lỗi", (await bo.eng.backends()).network === true);
     kq = await bo.eng.connectNew("mysql", "x");
     kiem("connectNew khi mất mạng · báo lỗi, giữ chế độ Máy này", !kq.ok && bo.eng.getMode() === "local");
+
+    /* ---- 2026-12: sổ không ghi được thì revision cũng KHÔNG được tiến (nếu không: sổ cũ + revision mới → đè dữ liệu máy khác) ---- */
+    {
+      const sv2 = mayChuGia(), kx = khoGia(), ky = khoGia();
+      const goc = kx.setItem.bind(kx); let dayDoc = false;
+      kx.setItem = (k, v) => { if (dayDoc && /^qlct\.(doc|undo)\./.test(k)) throw new Error("QuotaExceededError"); goc(k, v); };   // chỉ SỔ (lớn) bị từ chối
+      const X = mayTinh(kx, sv2); await X.eng.init();
+      X.eng.mutate(chi("x1", 1000, T1));
+      const mk = await X.eng.connectNew("mysql", "s");
+      const Y = mayTinh(ky, sv2); await Y.eng.init(); await Y.eng.connectExisting("mysql", mk.code, "replace");
+      Y.eng.mutate(chi("y1", 2000, T2)); await Y.timers.chay();
+      dayDoc = true; await X.eng.pull();
+      kiem("đầy bộ nhớ · sổ trong RAM vẫn cập nhật và có cảnh báo", ids(X.eng.getDoc()) === "x1,y1" && !!X.eng.getStatus().localError);
+      kiem("đầy bộ nhớ · revision đã lưu KHÔNG tiến khi sổ chưa ghi được", JSON.parse(kx.m.get("qlct.conn.mysql")).revision === 1, kx.m.get("qlct.conn.mysql"));
+      dayDoc = false;
+      const X2 = mayTinh(kx, sv2); await X2.eng.init(); await X2.eng.pull();
+      X2.eng.mutate(chi("x2", 500, T3)); await X2.timers.chay(); await Y.eng.pull();
+      kiem("đầy bộ nhớ · mở lại rồi sửa tiếp không đè mất khoản của máy kia", ids(Y.eng.getDoc()) === "x1,y1,x2", ids(Y.eng.getDoc()));
+    }
+    /* ---- hoàn tác "thay cả sổ" là hàm ngược (bia mộ + bản ghi mới hơn), và hết hạn khi đã sửa tiếp ---- */
+    {
+      const sv3 = mayChuGia(), k3 = khoGia(), k4 = khoGia();
+      const P1 = mayTinh(k3, sv3); await P1.eng.init();
+      const TRUOC = "2026-10-04T00:00:00.000Z";                       // đồng hồ giả của máy đứng yên ở 01:00:00 ngày 05 — bản ghi phải cũ hơn lần xoá
+      P1.eng.mutate(chi("a", 1000, TRUOC)); P1.eng.mutate(chi("b", 2000, TRUOC));
+      const mk3 = await P1.eng.connectNew("mysql", "s");
+      const P2 = mayTinh(k4, sv3); await P2.eng.init(); await P2.eng.connectExisting("mysql", mk3.code, "replace");
+      P1.eng.replaceDoc(Mo.emptyDoc(), "wipe");
+      kiem("thay sổ khi đang đồng bộ · xoá bằng BIA MỘ chứ không chỉ bỏ bản ghi", !P1.eng.getDoc().transactions.length && Object.keys(P1.eng.getDoc().tombstones.transactions).length === 2);
+      await P1.timers.chay();
+      P2.eng.mutate(chi("c", 3000, T3)); await P2.timers.chay();
+      kiem("thay sổ · máy kia gộp vào KHÔNG làm sống lại dữ liệu đã xoá", ids(P2.eng.getDoc()) === "c", ids(P2.eng.getDoc()));
+      const P3 = mayTinh(khoGia(), mayChuGia()); await P3.eng.init();
+      P3.eng.mutate(chi("a", 1000, T1)); P3.eng.replaceDoc(Mo.emptyDoc(), "wipe");
+      kiem("hoàn tác thay sổ · còn dùng được ngay sau khi thay", P3.eng.canUndoReplace());
+      P3.eng.mutate(chi("z", 1, T2));
+      kiem("hoàn tác thay sổ · hết hạn khi đã sửa tiếp (không âm thầm bỏ khoản mới)", !P3.eng.canUndoReplace() && !P3.eng.undoReplace() && ids(P3.eng.getDoc()) === "z");
+    }
   })().then(() => { fin(); }).catch((e) => { console.log("  [SAI] store · ngoại lệ không mong đợi: " + (e && e.stack || e)); hong++; fin(); });
 }
 
@@ -1324,6 +1363,138 @@ nhom("AI · đề xuất của máy chủ → dòng xem trước (parser.fromAi)
   kiem("aiContext · chỉ TÊN + id: không gửi tôi, người đã lưu trữ, sổ tiết kiệm; không có số dư/giao dịch",
     !ctx.people.some((p) => p.id === "p_me" || p.id === "p_old") && !ctx.accounts.some((a) => a.id === "a_sav") && ctx.me === "p_me" &&
     ctx.groups[0].memberIds.length === 2 && JSON.stringify(ctx).indexOf("openingBalance") === -1 && !("transactions" in ctx));
+}
+
+/* ====================== 2026-12: lỗi đã sửa + tính năng mới ====================== */
+nhom("2026-12 · đọc số tiền kiểu người Việt hay gõ");
+{
+  const Mo = QL.model, P = QL.parser, M = QL.money, d = Mo.emptyDoc("2026-01-01T00:00:00.000Z"), ctx = { today: "2026-12-20", doc: d };
+  const q = (s) => P.parseQuick(s, ctx);
+  [["cơm 50.000đ", 50000, "cơm"], ["cơm 50000đ", 50000, "cơm"], ["cơm 50.000 đ", 50000, "cơm"], ["cơm 50kđ", 50000, "cơm"], ["1.200.000đ tiền nhà", 1200000, "tiền nhà"],
+    ["tiền nhà 1tr2", 1200000, "tiền nhà"], ["tiền nhà 2tr5", 2500000, "tiền nhà"], ["tiền nhà 1 triệu 2", 1200000, "tiền nhà"], ["tiền nhà 2 triệu rưỡi", 2500000, "tiền nhà"],
+    ["net 2k5", 2500, "net"], ["3tr tiền nhà tháng 12/2026", 3000000, "tiền nhà tháng 12/2026"], ["100k nạp đt 0912345678", 100000, "nạp đt 0912345678"],
+    ["cơm 45k 12/10", 45000, "cơm"], ["thuê 5m2 kho 300k", 300000, "thuê 5m2 kho"]
+  ].forEach(([s, v, note]) => { const r = q(s); kiem("nhập nhanh · “" + s + "” = " + v, r.amount === v && r.note === note && !r.warnings.length, JSON.stringify([r.amount, r.note, r.warnings])); });
+  kiem("nhập nhanh · “57/2 bún đậu” vẫn chia đôi, “12/10” vẫn là ngày", q("57/2 bún đậu").split.n === 2 && q("cơm 45k 12/10").date === "2026-10-12");
+  [["nhận hàng shopee 200k", "expense"], ["lái xe về quê 300k", "expense"], ["hoàn thành khoá học 500k", "expense"], ["lãi tiết kiệm 300k", "income"], ["lai tiet kiem 300k", "income"],
+    ["nhận lương 14tr", "income"], ["nhận 500k mẹ cho", "income"], ["hoàn tiền shopee 50k", "income"], ["hoàn 30k", "income"]
+  ].forEach(([s, type]) => kiem("loại · “" + s + "” là " + (type === "income" ? "thu" : "chi"), q(s).type === type, q(s).type));
+  const V = (s) => M.parse(s);
+  kiem("money · 1tr2 / 1tr250 / 2k5 / 2 triệu rưỡi", V("1tr2").value === 1200000 && V("1tr250").value === 1250000 && V("2k5").value === 2500 && V("2 triệu rưỡi").value === 2500000);
+  kiem("money · nhóm nghìn phải đủ 3 chữ số (1.2.3, 1.000.00 bị từ chối; 19.485.250 vẫn đọc)", !V("1.2.3").ok && !V("1.000.00").ok && V("19.485.250").value === 19485250);
+  kiem("money · compact không ra “1000k”", M.compact(999950) === "1tr" && M.compact(999949) === "999,9k" && M.compact(999950000) === "1tỷ", M.compact(999950));
+}
+
+nhom("2026-12 · CSV, định kỳ, hàm ngược, sổ mặc định");
+{
+  const Mo = QL.model, L = QL.ledger, S = QL.sync, NOW = "2026-10-05T00:00:00.000Z";
+  let d = Mo.emptyDoc();
+  kiem("emptyDoc · bản ghi mặc định mang mốc thời gian cổ nhất", d.settings.updatedAt === Mo.EPOCH && d.accounts.every((a) => a.updatedAt === Mo.EPOCH));
+  const cu = Mo.upsert(Mo.emptyDoc(), "accounts", Object.assign({}, Mo.find(d.accounts, "a_cash"), { openingBalance: 5000000 }), "2026-02-01T00:00:00.000Z");
+  const gop = S.merge(Mo.emptyDoc(), cu, "2026-03-01T00:00:00.000Z");
+  kiem("gộp · sổ mới mở trên máy khác KHÔNG đè số dư đầu kỳ đã sửa", Mo.find(gop.accounts, "a_cash").openingBalance === 5000000);
+
+  d = Mo.upsert(d, "people", { id: "p_h1", name: "Hà", archived: false }, NOW);
+  d = Mo.upsert(d, "people", { id: "p_h2", name: "Ha", archived: false }, NOW);
+  const csv = "ngay,loai,so_tien,danh_muc,tai_khoan,nguoi_tra,chia\n2026-10-05,chi,90000,Ăn uống,Tiền mặt,Tôi,Tôi=30000;Hà=20000;Ha=40000\n2026-10-05,constructor,1,,,,";
+  const im = QL.csv.fromCsv(csv, d, "2026-10-06");
+  const sh = im.rows[0].tx && im.rows[0].tx.split.shares, tong = sh ? Object.keys(sh).reduce((a, k) => a + sh[k], 0) : 0;
+  kiem("csv · hai tên bỏ dấu trùng nhau: phần chia cộng dồn, tổng vẫn khớp số tiền", tong === 90000 && !im.rows[0].errors.length, JSON.stringify(im.rows[0]));
+  kiem("csv · loại 'constructor' là lỗi của dòng, không nổ", im.rows[1].errors.length === 1 && /Loại không hợp lệ/.test(im.rows[1].errors[0]));
+
+  let r = Mo.upsert(Mo.emptyDoc(), "recurring", { id: "r_1", name: "Nhà", type: "expense", amount: 3000000, categoryId: "c_housing", accountId: "a_cash", note: "", frequency: "monthly", day: 1, startOn: "2026-11-01", endOn: null, lastDoneOn: null, active: true }, NOW);
+  const mA = Mo.confirmRecurring(r, "r_1", "2026-12-01", null, "2026-12-01T01:00:00.000Z");
+  const mB = Mo.confirmRecurring(r, "r_1", "2026-12-01", null, "2026-12-01T02:00:00.000Z");
+  const hai = S.merge(mA, mB, "2026-12-02T00:00:00.000Z");
+  kiem("định kỳ · hai máy cùng xác nhận một lần đến hạn → MỘT giao dịch sau khi gộp", hai.transactions.length === 1 && hai.transactions[0].id === Mo.recurringTxId("r_1", "2026-12-01"));
+  const lui = Mo.upsert(mA, "recurring", Object.assign({}, Mo.find(r.recurring, "r_1"), { name: "Tiền nhà" }), "2026-12-01T03:00:00.000Z");   // máy khác đổi tên: lastDoneOn lùi về null
+  kiem("định kỳ · lastDoneOn lùi lại sau gộp: lần đã có giao dịch không đòi lại", !L.dueRecurring(lui, "2026-12-05").some((x) => x.dueOn === "2026-12-01") && L.dueRecurring(lui, "2026-12-05").some((x) => x.dueOn === "2026-11-01"));
+
+  const tx = (id, amount) => ({ id, type: "expense", date: "2026-10-05", amount, categoryId: "c_food", accountId: "a_cash", note: id, tags: [] });
+  let b0 = Mo.upsert(Mo.upsert(Mo.emptyDoc(), "transactions", tx("a", 1), NOW), "transactions", tx("old", 5), NOW);
+  let a1 = Mo.remove(Mo.upsert(Mo.upsert(b0, "transactions", tx("b", 2), "2026-10-06T00:00:00.000Z"), "transactions", tx("a", 9), "2026-10-06T00:00:00.000Z"), "transactions", "old", "2026-10-06T00:00:00.000Z");
+  let cur = Mo.upsert(a1, "transactions", tx("c", 3), "2026-10-07T00:00:00.000Z");                       // người dùng làm tiếp sau thao tác
+  const back = Mo.revert(cur, b0, a1, "2026-10-08T00:00:00.000Z"), by = L.byId(back.transactions);
+  kiem("revert · thêm → xoá có bia mộ; sửa → bản cũ MỚI hơn; xoá → sống lại; việc làm sau đó giữ nguyên",
+    !by.b && back.tombstones.transactions.b === "2026-10-08T00:00:00.000Z" && by.a.amount === 1 && by.a.updatedAt === "2026-10-08T00:00:00.000Z" &&
+    by.old && back.tombstones.transactions.old === undefined && by.c && by.c.updatedAt === "2026-10-07T00:00:00.000Z", JSON.stringify(back.transactions));
+  kiem("revert · kết quả thắng khi gộp với máy còn giữ trạng thái sau thao tác", bang(S.merge(a1, back, "2026-10-09T00:00:00.000Z").transactions.map((t) => t.id + t.amount).sort(), ["a1", "c3", "old5"]));
+}
+
+nhom("2026-12 · giao diện (theme.js) và nhập theo lô");
+{
+  const T = QL.theme, Mo = QL.model, P = QL.parser, fs = require("fs");
+  const css = fs.readFileSync(A("themes.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), base = fs.readFileSync(A("kieu.css"), "utf8");
+  const trongCss = [...new Set((css.match(/\[data-skin="([a-z0-9-]+)"\]/g) || []).map((x) => x.slice(12, -2)))].sort();
+  kiem("theme · mọi skin trong theme.js có token ở themes.css và ngược lại", bang(T.SKINS.map((s) => s.id).filter((i) => i !== "default").sort(), trongCss.filter((i) => i !== "default")), trongCss.join(","));
+  const GOC = ["--bg", "--surface", "--surface2", "--border", "--text", "--text2", "--text3", "--accent", "--on-accent", "--chi", "--thu", "--warn"];
+  const thieu = [];
+  T.SKINS.forEach((s) => { if (s.id === "default") return; ["", '\\[data-mode="dark"\\]'].forEach((mode) => {
+    if (mode && s.modes) return;
+    const m = new RegExp(':is\\(:root, \\.pv\\)\\[data-skin="' + s.id + '"\\]' + mode + " \\{([^}]*)\\}").exec(css);
+    GOC.forEach((t) => { if (!m || m[1].indexOf(t + ":") === -1) thieu.push(s.id + (mode ? ":tối" : ":sáng") + t); });
+  }); });
+  kiem("theme · mỗi skin × chế độ đặt đủ 12 token gốc", thieu.length === 0, thieu.join(" "));
+  kiem("theme · kieu.css không còn màu cứng ngoài khối token (mọi thành phần theo skin)", !/#[0-9a-f]{3,8}\b/i.test(base.slice(base.indexOf("* { box-sizing")).replace(/@media print \{[\s\S]*$/, "")), (base.slice(base.indexOf("* { box-sizing")).replace(/@media print \{[\s\S]*$/, "").match(/[^\n]*#[0-9a-f]{3,8}\b[^\n]*/i) || [""])[0].slice(0, 120));
+  kiem("theme · clean: giá trị lạ về mặc định, số bị kẹp", bang(T.clean({ theme: "x", skin: "__proto__", glass: 999, blur: -5, accent: "red", density: 1 }), { theme: "system", skin: "default", glass: 85, blur: 0, accent: "", density: "comfortable" }));
+  kiem("theme · resolve: theo máy; skin chỉ-tối ép tối", T.resolve({ skin: "nord" }, true).mode === "dark" && T.resolve({ skin: "nord" }, false).mode === "light" && T.resolve({ skin: "oled", theme: "light" }, false).mode === "dark");
+  kiem("theme · chữ trên màu nhấn tự chọn đen/trắng theo độ sáng", T.onAccent("#ffe600") === "#0b1220" && T.onAccent("#1a237e") === "#ffffff");
+  const n = Mo.normalize({ settings: { skin: "glass", glass: 30, accent: "#FF0000", density: "compact" }, transactions: [] }, "2026-10-05T00:00:00.000Z").doc.settings;
+  kiem("model · cài đặt giao diện sống qua normalize (đồng bộ / sao lưu)", n.skin === "glass" && n.glass === 30 && n.accent === "#ff0000" && n.density === "compact" && n.blur === 18);
+
+  const dai = Array.from({ length: 70 }, (_, i) => "dòng " + i + " 5" + i + "k").join("\n") + "\n\n" + "x".repeat(9000);
+  const ph = P.chunkText(dai);
+  kiem("chunkText · mỗi phần ≤ 4000 ký tự và ≤ 30 dòng, không mất chữ", ph.every((x) => x.length <= 4000 && x.split("\n").filter((l) => l.trim()).length <= 30) && ph.join("\n").replace(/\n/g, "") === dai.replace(/\n/g, ""), ph.map((x) => x.length).join(","));
+  kiem("chunkText · văn bản rỗng → không có phần nào", P.chunkText("").length === 0 && P.chunkText("\n \n").length === 0);
+  const lo = [{ status: "ok", tx: { type: "expense", date: "2026-10-01", amount: 5, note: "Cơm" } }, { status: "ok", tx: { type: "expense", date: "2026-10-01", amount: 5, note: "com" } },
+    { status: "ok", tx: { type: "expense", date: "2026-10-01", amount: 5, note: "phở" } }, { status: "ok", tx: { type: "income", date: "2026-10-01", amount: 5, note: "Cơm" } }, { status: "skip" }];
+  kiem("lô · khoản trùng trong lô bị đánh dấu, khoản khác ghi chú / khác loại thì không", P.markBatchDuplicates(lo) === 1 && bang(lo.map((r) => r.inBatch), [false, true, false, false, false]));
+  let d = Mo.emptyDoc("2026-01-01T00:00:00.000Z");
+  const carry = { made: {}, people: [] }, goi = (ten) => ({ transactions: [{ type: "expense", date: "2026-10-08", amount: 60000, note: "Lẩu", paidBy: { name: ten }, participants: [{ id: "p_me" }, { name: ten }] }] });
+  const r1 = P.fromAi(goi("Hùng"), d, "2026-10-08", carry), r2 = P.fromAi(goi("hùng"), d, "2026-10-08", carry);
+  kiem("lô · cùng một người mới ở hai lần gọi AI chỉ là MỘT người, một id", carry.people.length === 1 && r1.rows[0].tx.split.paidBy === r2.rows[0].tx.split.paidBy, JSON.stringify(carry.people));
+}
+
+nhom("2026-12 · báo cáo thông minh (insights.js)");
+{
+  require(A("insights.js"));
+  const I = QL.insights, Mo = QL.model, D = QL.dates, NOW = "2026-01-01T00:00:00.000Z";
+  let d = Mo.emptyDoc(NOW), seq = 0;
+  const them = (date, amount, cat, note, type) => { d = Mo.upsert(d, "transactions", { id: "t" + (++seq), type: type || "expense", date, amount, categoryId: cat, accountId: "a_cash", note: note || "", tags: [] }, NOW); };
+  ["2026-07", "2026-08", "2026-09", "2026-10"].forEach((m) => {
+    them(m + "-10", 15000000, "c_salary", "Lương", "income");
+    them(m + "-05", 199000, "c_fun", "Netflix");
+    for (let k = 1; k <= 20; k++) them(m + "-" + String(k).padStart(2, "0"), 50000, "c_food", "cơm trưa");
+    them(m + "-03", 280000, "c_transport", "vé bus");
+  });
+  them("2026-10-12", 2400000, "c_food", "Tiệc sinh nhật");           // khoản bất thường của tháng 10
+  them("2026-10-15", 1500000, "c_shopping", "Giày");
+  d = Mo.upsert(d, "budgets", { id: "b1", categoryId: "c_food", amount: 3000000 }, NOW);
+  const per = D.period("month", "2026-10-01"), a = I.analyze(d, per, "2026-11-05");
+  kiem("insights · tổng khớp ledger.periodSummary", a.summary.expense === 199000 + 20 * 50000 + 280000 + 2400000 + 1500000 && a.summary.income === 15000000);
+  kiem("insights · mức thường = trung bình 3 kỳ trước", a.baseline.periods === 3 && a.baseline.expense === 1479000 && a.baseline.byCategory.c_food === 1000000, JSON.stringify(a.baseline));
+  kiem("insights · danh mục tăng mạnh được xếp theo mức chênh", a.moves[0].categoryId === "c_food" && a.moves[0].delta === 2400000 && a.moves[1].categoryId === "c_shopping" && a.moves[1].pct === null);
+  kiem("insights · khoản bất thường = gấp ≥ 3 lần mức giữa của danh mục", a.anomalies.length === 1 && a.anomalies[0].tx.note === "Tiệc sinh nhật" && a.anomalies[0].usual === 50000);
+  kiem("insights · tỷ lệ để dành", a.savingsRate === Math.round((15000000 - a.summary.expense) * 1000 / 15000000) / 10);
+  kiem("insights · ngân sách đã vượt được nêu là cảnh báo đầu tiên", a.budgets[0].status === "over" && a.highlights[0].kind === "warn" && /Vượt hạn mức/.test(a.highlights[0].title), a.highlights.map((h) => h.title).join(" | "));
+  kiem("insights · điểm 0–100 cộng từ các phần có giải thích", a.score.value >= 0 && a.score.value <= 100 && a.score.parts.length === 3 && a.score.parts.every((p) => p.value >= 0 && p.value <= p.max && p.note));
+  kiem("insights · kỳ đã khép thì không dự báo", a.forecast === null);
+  const giua = I.analyze(d, per, "2026-10-10");
+  kiem("insights · kỳ dang dở: dự báo theo nhịp hiện tại", giua.forecast && giua.forecast.elapsed === 10 && giua.forecast.total === 31 && giua.forecast.expense === Math.round(giua.summary.expense / 10 * 31));
+  const subs = I.subscriptions(d, "2026-10-20");
+  kiem("insights · khoản lặp hằng tháng: Netflix và vé bus có, cơm trưa (20 lần/tháng) thì không", bang(subs.map((s) => s.note).sort(), ["Netflix", "vé bus"]) && subs[0].months === 4, JSON.stringify(subs));
+  const coLuat = Mo.upsert(d, "recurring", { id: "r_n", name: "Netflix", type: "expense", amount: 199000, categoryId: "c_fun", accountId: "a_cash", note: "", frequency: "monthly", day: 5, startOn: "2026-07-05", endOn: null, lastDoneOn: null, active: true }, NOW);
+  const sNf = subs.find((x) => x.note === "Netflix");
+  kiem("insights · gợi ý định kỳ lấy mốc theo NGÀY mới nhất, không theo thứ tự lưu (sổ thêm cũ trước mới sau hay ngược lại đều như nhau)", sNf.lastDate === "2026-10-05" && sNf.day === 5, JSON.stringify(sNf));
+  const dao = Object.assign({}, d, { transactions: d.transactions.slice().reverse() });
+  kiem("insights · đảo thứ tự giao dịch trong sổ không đổi kết quả gợi ý", bang(I.subscriptions(dao, "2026-10-20").map((x) => x.note + x.lastDate).sort(), subs.map((x) => x.note + x.lastDate).sort()));
+  kiem("insights · đã có quy tắc định kỳ thì không gợi ý nữa", !I.subscriptions(coLuat, "2026-10-20").some((s) => s.note === "Netflix"));
+  const f = a.figures, js = JSON.stringify(f);
+  kiem("insights · số liệu gửi AI: chỉ tên + số (không id, không số dư), đủ gọn", js.length < 12000 && js.indexOf("c_food") === -1 && js.indexOf("a_cash") === -1 && js.indexOf("openingBalance") === -1 && f.danhMucChi[0].ten === "Ăn uống" && f.chi === a.summary.expense, js.length);
+  const trong = I.analyze(Mo.emptyDoc(NOW), per, "2026-11-05");
+  kiem("insights · sổ trống: không bịa nhận xét, không nổ", trong.highlights.length === 0 && trong.summary.expense === 0 && trong.baseline === null);
+  kiem("insights · kỳ 'tất cả' và tuần không nổ", I.analyze(d, D.period("all", "2026-10-01"), "2026-11-05").summary.expense > 0 && Array.isArray(I.analyze(d, D.period("week", "2026-10-12"), "2026-10-14").highlights));
+  kiem("insights · bản văn bản để sao chép có điểm nổi bật", I.toText(a, per).join("\n").indexOf("Điểm nổi bật:") !== -1);
 }
 
 // @@SECTIONS-END

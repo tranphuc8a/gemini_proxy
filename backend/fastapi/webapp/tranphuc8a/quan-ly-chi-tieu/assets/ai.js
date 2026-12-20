@@ -8,7 +8,8 @@
 
    QL.ai.status(force)   → Promise<{enabled, allowed, needs: null|"code"|"admin", …}> (nhớ 30 giây; force = hỏi lại)
    QL.ai.unlock(code)    → Promise: đổi mã truy cập AI lấy token, cất trên máy
-   QL.ai.parse(text, doc, today) → Promise<{transactions, ignored}> (máy chủ đã kiểm id)
+   QL.ai.parse(text, doc, today, images?) → Promise<{transactions, ignored}> (máy chủ đã kiểm id)
+   QL.ai.report(period, figures, question?) → Promise<{headline, summary, insights, actions, answer}> (chỉ là chữ để đọc)
    Lỗi là Error có .code (data.code của máy chủ; "network" khi không tới được) và .status. */
 (function (root) {
   "use strict";
@@ -93,9 +94,16 @@
     });
   }
 
-  function parse(text, doc, today) {
+  /** images: [{mime, data: base64}] — hoá đơn, ảnh chụp màn hình ngân hàng… (≤ 4 ảnh, ≈ 3 MB một lần gọi). */
+  function parse(text, doc, today, images) {
     var body = Object.assign({ text: String(text || "").slice(0, TEXT_CHARS), today: today }, QL.parser.aiContext(doc));
+    if (images && images.length) body.images = images;
     return call("spending", body);
+  }
+
+  /** Số liệu ĐÃ TỔNG HỢP của một kỳ (insights.figures) → {headline, summary, insights, actions, answer}. */
+  function report(period, figures, question) {
+    return call("spending/report", { period: String(period || "").slice(0, 80), figures: figures, question: String(question || "").slice(0, 400) });
   }
 
   /** Câu giải thích cho người dùng từ trạng thái (null = dùng được ngay). */
@@ -106,5 +114,5 @@
     return "AI của máy chủ này chỉ dành cho quản trị viên — đăng nhập ở trang Quản lý khoá học trên cùng máy chủ rồi thử lại (hoặc nhờ quản trị đặt AI_ACCESS=code).";
   }
 
-  QL.ai = { TEXT_CHARS: TEXT_CHARS, status: status, unlock: unlock, parse: parse, blocker: blocker, hasServer: hasServer };
+  QL.ai = { TEXT_CHARS: TEXT_CHARS, status: status, unlock: unlock, parse: parse, report: report, blocker: blocker, hasServer: hasServer };
 })(typeof globalThis !== "undefined" ? globalThis : this);

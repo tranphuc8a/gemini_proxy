@@ -41,7 +41,8 @@
         var head = num.slice(0, lastDot).replace(/[.,]/g, "");
         return parseFloat(head + "." + num.slice(lastDot + 1));
       }
-      // Cùng một loại dấu lặp lại: "19.485.250" — toàn bộ là ngăn nghìn.
+      // Cùng một loại dấu lặp lại: "19.485.250" — toàn bộ là ngăn nghìn (mỗi nhóm đúng 3 chữ số).
+      if (!/^\d{1,3}(?:[.,]\d{3})+$/.test(num)) return NaN;
       return parseInt(num.replace(/[.,]/g, ""), 10);
     }
 
@@ -73,6 +74,11 @@
       .replace(/₫|vnd|vnđ/g, " ")
       .replace(/(\d)\s*d(?![a-z0-9])/g, "$1 ")   // "50000d" / "50.000 đ"
       .replace(/−|–/g, "-")             // dấu trừ thật và gạch ngang
+      // Cách nói tắt: "2tr rưỡi" = 2,5tr · "1tr2" = 1,2tr · "1tr250" = 1,25tr · "2k5" = 2.500
+      .replace(/(^|[^\d.,])(\d+)\s?(trieu|tr|ty|ti|k)\s?ruoi(?![a-z0-9])/g, "$1$2.5$3")
+      .replace(/(^|[^\d.,])(\d+)\s?(trieu|tr|ty|ti|k)\s?(\d{1,3})(?![a-z0-9.,])/g, function (all, pre, a, u, b) {
+        return pre + (u === "k" && b.length === 3 ? a + b : a + "." + b + u);
+      })
       .trim();
     var eq = s.lastIndexOf("=");
     if (eq !== -1) s = s.slice(eq + 1).trim();
@@ -124,8 +130,9 @@
       var t = (Math.round(x * 10) / 10).toString().replace(".", ",");
       return sign + t + suffix;
     }
-    if (a >= 1e9) return one(a / 1e9, "tỷ");
-    if (a >= 1e6) return one(a / 1e6, "tr");
+    // Ngưỡng tính theo số ĐÃ LÀM TRÒN: 999.950 là "1tr" chứ không phải "1000k".
+    if (a >= 999950000) return one(a / 1e9, "tỷ");
+    if (a >= 999950) return one(a / 1e6, "tr");
     if (a >= 1e3) return one(a / 1e3, "k");
     return sign + a;
   }

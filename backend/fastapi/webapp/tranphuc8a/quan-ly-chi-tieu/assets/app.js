@@ -12,7 +12,8 @@
     route: "tong-quan",
     txPeriod: { kind: "month", anchor: today0 }, repPeriod: { kind: "month", anchor: today0 },
     filters: {}, limit: 200, showFilters: false, planTab: "budget",
-    backends: null, checkedBackends: false
+    backends: null, checkedBackends: false,
+    aiRep: null            // {key: nhãn kỳ, busy, error, data, q} — nhận xét AI của trang Báo cáo (không lưu vào sổ)
   };
   var engine = null, rendering = false;
 
@@ -35,10 +36,7 @@
   }
 
   /* ----------------------------------------------------------------- vẽ */
-  function applyTheme(theme) {
-    var de = document.documentElement;
-    if (theme === "light" || theme === "dark") de.setAttribute("data-theme", theme); else de.removeAttribute("data-theme");
-  }
+  function applyTheme(settings) { QL.theme.apply(settings); }
   var SYNC_TEXT = { local: "Trên máy này", saved: "Đã lưu", saving: "Đang lưu…", pending: "Chưa đồng bộ", offline: "Mất kết nối", auth: "Cần kết nối lại", missing: "Cần kết nối lại", error: "Lỗi đồng bộ" };
   function renderChrome(c) {
     var nav = V.NAV;
@@ -74,7 +72,7 @@
     if (rendering) return; rendering = true;
     try {
       var c = ctx(), fn = V[ROUTES[S.route]], view = $("#view");
-      applyTheme(c.doc.settings.theme);
+      applyTheme(c.doc.settings);
       var key = focusKey(document.activeElement), y = window.scrollY;
       renderChrome(c);
       view.innerHTML = fn(c);
@@ -95,7 +93,10 @@
     S.route = id;
     if (id === "cai-dat" && !S.checkedBackends) { S.checkedBackends = true; checkBackends(true); }
     render();
-    if (changed) { window.scrollTo(0, 0); $("#view").focus({ preventScroll: true }); }
+    if (changed) {
+      window.scrollTo(0, 0); $("#view").focus({ preventScroll: true });
+      var v = $("#view"); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");   // chạy lại hiệu ứng xuất hiện
+    }
   }
 
   /* ------------------------------------------------------------------ hành động */
@@ -156,13 +157,25 @@
     "budget-new": function () { DL.budget(null); },
     "budget-edit": function (el) { DL.budget(el.dataset.id); },
     "rec-new": function () { DL.recurring(null); },
+    "rec-from": function (el) {          // gợi ý "khoản lặp hằng tháng" → mở sẵn biểu mẫu Định kỳ (chưa lưu gì)
+      var c = ctx(), per = D.period(S.repPeriod.kind, S.repPeriod.anchor), a = QL.insights.analyze(c.doc, S.route === "bao-cao" ? per : D.period("month", c.today), c.today);
+      var h = a.highlights[+el.dataset.i], s = h && h.sub; if (!s) return;
+      DL.recurring(null, { name: s.note, type: "expense", amount: s.amount, categoryId: s.categoryId, accountId: s.accountId, note: s.note, frequency: "monthly", day: s.day,
+        startOn: s.lastDate, endOn: null, lastDoneOn: s.lastDate, active: true });
+    },
+    "cat-drill": function (el) {         // từ báo cáo sang danh sách giao dịch của đúng danh mục + kỳ đó
+      S.txPeriod = { kind: S.route === "bao-cao" ? S.repPeriod.kind : "month", anchor: S.route === "bao-cao" ? S.repPeriod.anchor : D.today() };
+      S.filters = { categoryId: el.dataset.id, type: "expense" }; S.showFilters = true; S.limit = 200;
+      location.hash = "#/giao-dich";
+    },
+    "ai-report": function () { aiReport(""); },
     "rec-edit": function (el) { DL.recurring(el.dataset.id); },
     "cat-new": function () { DL.category(null); },
     "cat-edit": function (el) { DL.category(el.dataset.id); },
     "rec-confirm": function (el) {
       var doc = engine.getDoc(), rule = Mo.find(doc.recurring, el.dataset.rule), due = el.dataset.due; if (!rule) return;
       var txId = null;
-      apply(function (dd) { var n = Mo.confirmRecurring(dd, rule.id, due); txId = n.transactions[n.transactions.length - 1].id; return n; },
+      apply(function (dd) { var n = Mo.confirmRecurring(dd, rule.id, due); txId = Mo.recurringTxId(rule.id, due); return n; },
         "Đã ghi “" + rule.name + "” " + M.format(rule.amount), function (dd) { return Mo.upsert(Mo.remove(dd, "transactions", txId), "recurring", rule); });
     },
     "rec-skip": function (el) {
@@ -180,6 +193,8 @@
     "import-csv": function () { U.pickFile(".csv,.txt,text/csv").then(function (f) { if (f) DL.importCsv(f.text); }); },
     "import-text": function () { DL.importText(); },
     "import-ai": function () { DL.importText({ ai: true }); },
+    "skin": function (el) { apply(function (dd) { return Mo.setSettings(dd, { skin: el.dataset.id }); }); },
+    "accent-reset": function () { apply(function (dd) { return Mo.setSettings(dd, { accent: "" }); }); },
     "undo-replace": function () { if (engine.undoReplace()) U.toast("Đã hoàn tác lần thay thế"); },
     "sample": function () {
       var doc = engine.getDoc();
@@ -218,6 +233,43 @@
     }
   };
 
+  /* ------------------------------------------------------- nhận xét của AI */
+  function askAiCode(then) {
+    var d = U.dialog("Mã truy cập AI", '<form id="ai-code-f" class="stack"><label class="fld" for="ai-code">Máy chủ này cần mã để dùng AI</label><input type="password" id="ai-code" autocomplete="off" maxlength="200"><p class="hint err" role="alert"></p></form>',
+      '<button type="button" class="btn" data-close>Huỷ</button><button type="submit" form="ai-code-f" class="btn primary">Mở khoá</button>', { center: true });
+    d.el.querySelector("form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      QL.ai.unlock(d.el.querySelector("input").value).then(function () { d.close(true); then(); }, function (err) { d.el.querySelector(".err").textContent = err.message; });
+    });
+  }
+  /** Gửi SỐ LIỆU TỔNG HỢP của kỳ đang xem (insights.figures) — không phải sổ — và hiện lời nhận xét. */
+  function aiReport(question) {
+    var c = ctx(), per = D.period(S.repPeriod.kind, S.repPeriod.anchor), key = per.label;
+    if (S.aiRep && S.aiRep.busy) return;
+    if (!c.doc.transactions.length) { U.toast("Chưa có dữ liệu để nhận xét"); return; }
+    var figures = QL.insights.analyze(c.doc, per, c.today).figures;
+    S.aiRep = { key: key, busy: true, q: question, data: null, error: "" };
+    render();
+    function done(patch) { if (S.aiRep && S.aiRep.key === key) { S.aiRep.busy = false; for (var k in patch) S.aiRep[k] = patch[k]; render(); } }
+    QL.ai.status().then(function (s) {
+      var why = QL.ai.blocker(s);
+      if (why === "code") { done({ error: "Cần mã truy cập AI của máy chủ này." }); askAiCode(function () { aiReport(question); }); return null; }
+      if (why) { done({ error: why }); return null; }
+      return QL.ai.report(key, figures, question).then(function (r) {
+        done({ data: { headline: String(r.headline || ""), summary: String(r.summary || ""), answer: String(r.answer || ""),
+          insights: (Array.isArray(r.insights) ? r.insights : []).slice(0, 8).map(function (x) { return { kind: ["good", "warn", "info"].indexOf(x.kind) === -1 ? "info" : x.kind, title: String(x.title || ""), detail: String(x.detail || "") }; }),
+          actions: (Array.isArray(r.actions) ? r.actions : []).slice(0, 6).map(String) } });
+      });
+    }).catch(function (err) {
+      if (err.code === "ai_code_required" || err.code === "ai_code_invalid") { done({ error: "Mã truy cập AI không còn dùng được." }); askAiCode(function () { aiReport(question); }); return; }
+      done({ error: err.message || "Không gọi được AI" });
+    });
+  }
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (f.dataset && f.dataset.form === "ai-ask") { e.preventDefault(); var v = f.querySelector("input").value.trim(); if (v) aiReport(v); else f.querySelector("input").focus(); }
+  });
+
   /* ------------------------------------------------------------ uỷ quyền sự kiện */
   document.addEventListener("click", function (e) {
     if (e.target.closest("dialog.dlg")) return;
@@ -228,6 +280,7 @@
       if (name === "txPeriod" || name === "repPeriod") { S[name] = { kind: v, anchor: S[name].anchor }; S.limit = 200; render(); }
       else if (name === "planTab") { S.planTab = v; render(); }
       else if (name === "theme") apply(function (dd) { return Mo.setSettings(dd, { theme: v }); });
+      else if (name === "density") apply(function (dd) { return Mo.setSettings(dd, { density: v }); });
       return;
     }
     var fn = ACT[el.dataset.act];
@@ -235,8 +288,17 @@
   });
 
   document.addEventListener("input", function (e) {
-    var t = e.target;
-    if (t.dataset && t.dataset.on === "search") { S.filters.q = t.value; S.limit = 200; debouncedResults(); }
+    var t = e.target, on = t.dataset && t.dataset.on;
+    if (on === "search") { S.filters.q = t.value; S.limit = 200; debouncedResults(); }
+    else if (on === "glass" || on === "blur" || on === "accent") {
+      // Kéo thanh trượt / chọn màu: xem ngay, CHƯA lưu (lưu ở sự kiện change — một bản ghi cho cả lần kéo).
+      var look = {}, cur = engine.getDoc().settings;
+      for (var k in cur) look[k] = cur[k];
+      look[on] = on === "accent" ? t.value : +t.value;
+      QL.theme.apply(look, false);
+      var out = document.querySelector('[data-out="' + on + '"]');
+      if (out) out.textContent = on === "blur" ? t.value + " px" : t.value + "%";
+    }
   });
   var debouncedResults = U.debounce(refreshResults, 120);
 
@@ -245,6 +307,8 @@
     if (!on) return;
     if (on === "filter") { if (t.type === "checkbox") S.filters[t.name] = t.checked; else S.filters[t.name] = t.value; S.limit = 200; render(); }
     else if (on === "smallk") apply(function (dd) { return Mo.setSettings(dd, { smallAsThousand: t.checked }); });
+    else if (on === "glass" || on === "blur") { var pv = {}; pv[on] = +t.value; apply(function (dd) { return Mo.setSettings(dd, pv); }); }
+    else if (on === "accent") apply(function (dd) { return Mo.setSettings(dd, { accent: t.value }); });
     else if (on === "defacc") apply(function (dd) { return Mo.setSettings(dd, { defaultAccountId: t.value }); });
     else if (on === "apibase") { engine.setApiBase(t.value); S.checkedBackends = false; U.toast(t.value.trim() ? "Đã lưu địa chỉ máy chủ" : "Dùng địa chỉ mặc định"); }
   });

@@ -15,7 +15,10 @@
   /* Số (có thể kèm đơn vị) + tuỳ chọn "/n" (chia n) + tuỳ chọn "/yyyy". Chạy trên chuỗi
      ĐÃ BỎ DẤU. Không dùng lookbehind (Safari < 16.4 không hiểu); ký tự đứng trước
      được kiểm tay trong vòng lặp. */
-  var NUM = /(\d[\d.,]*(?:\s?(?:nghin|ngan|trieu|tr|ty|ti|k|m)(?![a-z0-9]))?)(?:\s?\/\s?(\d{1,4}))?(?:\s?\/\s?(\d{1,4}))?/g;
+  /* Sau đơn vị có thể có phần nói tắt: "1tr2", "2k5", "2 triệu rưỡi", "1 triệu 2" (số lẻ đứng cuối dòng);
+     và chữ "đ" dính liền ("50kđ"). "m" không nhận phần lẻ ("5m2" là mét vuông). */
+  var NUM = /(\d[\d.,]*(?:\s?(?:(?:trieu|tr|ty|ti|k)(?:\d{1,3}|\s?ruoi|\s\d{1,3}(?=\s*(?:$|[,;)])))?|nghin|ngan|m)(?:(?=d(?![a-z0-9]))|(?![a-z0-9])))?)(?:\s?\/\s?(\d{1,4}))?(?:\s?\/\s?(\d{1,4}))?/g;
+  var CURRENCY = /^\s?(?:d|₫|vnd)(?![a-z0-9])/;
 
   function fold(s) { return QL.text.fold(s); }
   function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -90,6 +93,16 @@
   var WD_WORDS = { t2: 0, t3: 1, t4: 2, t5: 3, t6: 4, t7: 5, cn: 6, "thu hai": 0, "thu ba": 1, "thu tu": 2, "thu nam": 3, "thu sau": 4, "thu bay": 5, "chu nhat": 6 };
   var WD_RE = /(^|[^a-z0-9])(t[2-7]|cn|thu (?:hai|ba|tu|nam|sau|bay)|chu nhat)(?![a-z0-9])/;
   var INCOME_RE = /^\s*(luong|thuong|thu nhap|nhan luong|nhan thuong|nhan tien|nhan|tien lai|lai|hoan tien|hoan|quyet toan)(?![a-z0-9])/;
+  /* Bỏ dấu làm "lái xe" = "lãi", "nhận hàng" = "nhận (tiền)", "hoàn thành" = "hoàn (tiền)": loại các cụm đó. */
+  var NOT_INCOME_RE = /^\s*(?:nhan\s+(?:hang|do|don|buu|phong|xe|nha|viec|lop|ban giao)|hoan\s+(?:thanh|thien|tat|canh|hao))(?![a-z0-9])/;
+  function isIncome(note, nf) {
+    if (!INCOME_RE.test(nf) || NOT_INCOME_RE.test(nf)) return false;
+    if (/^\s*lai(?![a-z0-9])/.test(nf)) {            // "lãi" (hoặc gõ không dấu "lai"), không phải "lái", "lại", "lai rai"…
+      var w = String(note).trim().split(/\s+/)[0].toLowerCase().normalize("NFC");
+      return w === "lãi" || w === "lai";
+    }
+    return true;
+  }
   var TRANSFER_RE = /(^|[^a-z0-9])(chuyen khoan|chuyen tien|chuyen|rut tien|rut so|nap tien|gui tiet kiem)(?![a-z0-9]).*(sang|vao|ve|toi)(?![a-z0-9])/;
 
   var SAVINGS_RE = /^\s*(rut so|rut tien|gui tiet kiem|gui so|tiet kiem|tich luy|tai tich luy|nap tien tich luy)(?![a-z0-9])/;
@@ -207,11 +220,16 @@
       var start = m.index, end = start + m[0].length;
       if (start > 0 && /[a-z]/.test(work.charAt(start - 1))) continue;           // "t2", "a4"
       var letter = null;
+      if (m[2] === undefined) { var cur = CURRENCY.exec(work.slice(end)); if (cur) end += cur[0].length; }   // "50.000đ", "50k đ"
       if (m[2] !== undefined && /[a-z]/.test(work.charAt(end)) && !/[a-z0-9]/.test(work.charAt(end + 1) || " ")) {
         letter = work.charAt(end); end += 1;                                      // "57/2P"
       } else if (/[a-z]/.test(work.charAt(end))) { NUM.lastIndex = end; continue; } // "5kg", "2ly"
       var numPart = m[1].replace(/\s+/g, "");
-      var hasUnit = /[a-z]$/.test(numPart);
+      if (/^0\d{6,}$/.test(numPart)) { NUM.lastIndex = end; continue; }           // số điện thoại / mã, không phải tiền
+      if (/^\d{1,2}$/.test(numPart) && +numPart >= 1 && +numPart <= 12 && m[3] === undefined && /^(19|20)\d\d$/.test(m[2] || "")) {
+        NUM.lastIndex = end; continue;                                            // "tháng 12/2026" là tháng/năm, để nguyên trong ghi chú
+      }
+      var hasUnit = /[a-z]/.test(numPart);
       var plainInt = /^\d{1,2}$/.test(numPart);
       var d1 = plainInt ? +numPart : 0, d2 = m[2] !== undefined ? +m[2] : 0;
       var dateLike = plainInt && m[2] !== undefined && d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 12 &&
@@ -337,7 +355,7 @@
 
     var nf = fold(note);
     var type = "expense";
-    if (INCOME_RE.test(nf)) type = "income";
+    if (isIncome(note, nf)) type = "income";
     else if (TRANSFER_RE.test(nf) || SAVINGS_RE.test(nf)) type = "transfer";
     if (type === "income" && split) { split = null; }
 
@@ -421,8 +439,9 @@
    * Mọi giao dịch đi qua validateTx như khi gõ tay (trên sổ đã thêm những người hẹn tạo).
    * Trả {rows: [{n, line, status: ok|unclear|skip, reason, tx, needs, confidence, ai}], people: [{id, name}]}.
    */
-  function fromAi(res, doc, today) {
-    var Mo = QL.model, me = doc.settings.meId || "p_me", rows = [], made = {}, people = [];
+  function fromAi(res, doc, today, carry) {
+    // `carry` ({made, people}) nối nhiều lần gọi của MỘT lô: cùng một tên mới ở hai phần phải là một người, một id.
+    var Mo = QL.model, me = doc.settings.meId || "p_me", rows = [], made = (carry && carry.made) || {}, people = (carry && carry.people) || [];
     function idOf(ref) {
       if (!ref) return null;
       if (ref.id) return Mo.find(doc.people, ref.id) ? ref.id : null;
@@ -495,7 +514,48 @@
     };
   }
 
-  QL.parser = { parseQuick: parseQuick, parseLines: parseLines, toTx: toTx, suggestCategory: suggestCategory, partners: partners, defaultGroup: defaultGroup, activeMembers: activeMembers,
+  /* ----------------------------------------------------------- nhập theo lô */
+  /**
+   * Cắt văn bản dài thành các phần gửi AI lần lượt (mỗi lần gọi máy chủ nhận ≤ 6.000 ký tự và trả ≤ 40 khoản).
+   * Cắt ở ranh giới DÒNG, mỗi phần ≤ maxChars ký tự và ≤ maxLines dòng có chữ; dòng dài hơn maxChars bị cắt cứng.
+   */
+  function chunkText(text, maxChars, maxLines) {
+    maxChars = maxChars || 4000; maxLines = maxLines || 30;
+    var out = [], cur = [], size = 0, count = 0;
+    function flush() { if (count) out.push(cur.join("\n").replace(/^\n+|\n+$/g, "")); cur = []; size = 0; count = 0; }
+    String(text == null ? "" : text).replace(/^\ufeff/, "").split(/\r?\n/).forEach(function (line) {
+      var parts = [];
+      for (var i = 0; i < line.length || !parts.length; i += maxChars) parts.push(line.slice(i, i + maxChars));
+      parts.forEach(function (p) {
+        var has = p.trim() !== "";
+        if (has && (size + p.length + 1 > maxChars || count >= maxLines)) flush();
+        if (!has && !count) return;                       // bỏ dòng trống đầu phần
+        cur.push(p); size += p.length + 1; if (has) count++;
+      });
+    });
+    flush();
+    return out;
+  }
+
+  /**
+   * Đánh dấu khoản TRÙNG trong một lô (hai ảnh chụp chồng nhau, dán hai lần): cùng loại + ngày + số tiền
+   * và ghi chú bỏ dấu giống nhau (hoặc một bên trống). Khoản đầu giữ nguyên; các khoản sau `inBatch = true`.
+   * Trả số khoản bị đánh dấu. Không đổi gì khác trên dòng.
+   */
+  function markBatchDuplicates(rows) {
+    var seen = {}, n = 0;
+    rows.forEach(function (r) {
+      r.inBatch = false;
+      if (r.status !== "ok" || !r.tx) return;
+      var key = r.tx.type + "|" + r.tx.date + "|" + r.tx.amount, note = fold(r.tx.note || "").replace(/[^a-z0-9]+/g, " ").trim();
+      var list = seen[key] || (seen[key] = []);
+      if (list.some(function (x) { return !x || !note || x === note; })) { r.inBatch = true; n++; }
+      else list.push(note);
+    });
+    return n;
+  }
+
+  QL.parser = { chunkText: chunkText, markBatchDuplicates: markBatchDuplicates, parseQuick: parseQuick, parseLines: parseLines, toTx: toTx, suggestCategory: suggestCategory, partners: partners, defaultGroup: defaultGroup, activeMembers: activeMembers,
     fromAi: fromAi, aiContext: aiContext };
   if (typeof module !== "undefined" && module.exports) module.exports = QL.parser;
 })(typeof globalThis !== "undefined" ? globalThis : this);

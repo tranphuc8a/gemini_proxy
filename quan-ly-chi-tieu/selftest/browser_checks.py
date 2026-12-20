@@ -86,6 +86,8 @@ def run(srv, check, skip, head, shots=False, out=".", app_url="/", file_url=None
             from nhom_ai import ai_flow, groups_flow
             groups_flow(browser, base, check, shots, out)
             ai_flow(browser, base, check, shots, out)
+            from nang_cap import nang_cap
+            nang_cap(browser, base, check, shots, out)
             two_devices(browser, srv, base, check, shots, out)
         finally:
             browser.close()
@@ -257,6 +259,7 @@ def responsive(browser, base, check, shots, out):
         if w < 900:
             check(f"{name}: thanh dưới + nút ＋ hiện, thanh bên ẩn", p.locator("#bottom").is_visible() and p.locator(".fab").is_visible() and not p.locator("#side").is_visible())
             p.click(".fab"); p.wait_for_selector("dialog.dlg")
+            p.wait_for_function("() => document.querySelector('dialog.dlg').getAnimations().every(a => a.playState === 'finished')")   # tờ trượt lên xong mới đo
             box = p.locator("dialog.dlg").bounding_box()
             check(f"{name}: hộp thoại nhập hiện như tờ trượt đáy, vừa màn hình", box["width"] <= w + 1 and box["y"] + box["height"] <= h + 1, str(box))
             snap(t, shots, out, f"06-{name}-hop-thoai")
