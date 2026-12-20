@@ -20,6 +20,7 @@ buildNumber.properties
 
 # Python venvs and common artifacts for backend/fastapi
 backend/fastapi/.venv/
+backend/fastapi/.venv-ubuntu/
 backend/fastapi/__pycache__/
 backend/fastapi/.pytest_cache/
 backend/fastapi/htmlcov/

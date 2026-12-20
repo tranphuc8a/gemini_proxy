@@ -6,7 +6,7 @@
       "type": "python",
       "request": "launch",
       "module": "uvicorn",
-      "python": "${workspaceFolder}/backend/fastapi/.venv/Scripts/python",
+      "python": "${command:python.interpreterPath}",
       "args": ["src.main:app", "--reload", "--port", "6789", "--host", "0.0.0.0"],
       "env": {
         "PYTHONPATH": "${workspaceFolder}/backend/fastapi"
@@ -21,7 +21,7 @@
       "type": "python",
       "request": "launch",
       "module": "uvicorn",
-      "python": "${workspaceFolder}/backend/fastapi/.venv/Scripts/python",
+      "python": "${command:python.interpreterPath}",
       "args": ["src.main:app", "--port", "6789", "--host", "0.0.0.0"],
       "env": {
         "PYTHONPATH": "${workspaceFolder}/backend/fastapi"
