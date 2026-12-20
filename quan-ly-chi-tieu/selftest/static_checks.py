@@ -31,6 +31,84 @@ def tokens(css: str, block_start: str) -> dict[str, str]:
     return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{3,8})", css[i:j]))
 
 
+def _rgb(c: str):
+    h = c.lstrip("#")
+    if len(h) == 3:
+        h = "".join(x * 2 for x in h)
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def mix(a: str, b: str, p: float) -> str:
+    """color-mix(in srgb, a p%, b) — cách themes.css suy ra nền nhạt của màu nhấn / chi / thu."""
+    return "#" + "".join(f"{round(x * p + y * (1 - p)):02x}" for x, y in zip(_rgb(a), _rgb(b)))
+
+
+GLASS_ALPHA = 0.15          # thanh trượt "Độ trong suốt" tối đa 85% → bề mặt chỉ còn 15% màu của nó
+
+
+def _color(value: str, under: str) -> str | None:
+    """Một giá trị token → màu đặc #rrggbb. `rgb(r g b / a)` được trải lên `under`; `var(--ga)` lấy mức trong nhất."""
+    value = value.strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{3,8}", value):
+        return "#" + "".join(f"{x:02x}" for x in _rgb(value[:7] if len(value) > 4 else value))
+    m = re.fullmatch(r"rgb\((\d+) (\d+) (\d+) / (.+)\)", value)
+    if not m:
+        return None
+    alpha = m.group(4)
+    num = re.search(r"(?<![\w.])(\.\d+|\d+(?:\.\d+)?)(?![\w.])", alpha.replace("var(--ga, .6)", ""))
+    a = GLASS_ALPHA if "var(--ga" in alpha and "max(" not in alpha else float(num.group(1)) if num else 1.0
+    top = "#" + "".join(f"{int(x):02x}" for x in m.groups()[:3])
+    return mix(top, under, a)
+
+
+SKIN_PAIRS = [("text", "bg"), ("text", "surface"), ("text2", "surface"), ("text2", "bg"), ("text3", "surface"), ("text3", "bg"), ("text3", "surface2"),
+              ("accent", "surface"), ("on-accent", "accent"), ("accent", "accent-bg"), ("chi", "surface"), ("chi", "chi-bg"), ("thu", "surface"),
+              ("thu", "thu-bg"), ("warn", "surface"), ("warn", "warn-bg")]
+
+
+def skins(theme_js: str, css: str, check) -> None:
+    """Mọi skin × chế độ trong themes.css: chữ đọc được trên nền (WCAG AA 4,5:1), kể cả các màu suy ra bằng color-mix
+    và — với skin kính — trên chính các mảng màu của nền khi bề mặt trong suốt nhất."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    ids = [i for i in re.findall(r'\{ id: "([a-z0-9-]+)"', theme_js) if i != "default"]
+    one_mode = set(re.findall(r'\{ id: "([a-z0-9-]+)"[^}]*modes: \["dark"\]', theme_js))
+    bad, count = [], 0
+    for sid in ids:
+        base_m = re.search(r':is\(:root, \.pv\)\[data-skin="%s"\] \{([^}]*)\}' % sid, css)
+        dark_m = re.search(r':is\(:root, \.pv\)\[data-skin="%s"\]\[data-mode="dark"\] \{([^}]*)\}' % sid, css)
+        if not base_m:
+            bad.append(f"{sid}: thiếu khối token")
+            continue
+        raw_light = dict(re.findall(r"--([\w-]+):\s*([^;]+);", base_m.group(1)))
+        modes = [("tối" if sid in one_mode else "sáng", raw_light)]
+        if dark_m and sid not in one_mode:
+            modes.append(("tối", {**raw_light, **dict(re.findall(r"--([\w-]+):\s*([^;]+);", dark_m.group(1)))}))
+        for mode, raw in modes:
+            bg = _color(raw["bg"], "#000000")
+            t = {"bg": bg}
+            for k in ("surface", "surface2", "text", "text2", "text3", "accent", "on-accent", "chi", "thu", "warn"):
+                t[k] = _color(raw[k], bg)
+            solid = _color(raw.get("surface-solid", raw["surface"]), bg)
+            for k in ("accent", "chi", "thu", "warn"):
+                t[k + "-bg"] = mix(t[k], solid, 0.16 if k == "warn" else (0.15 if k == "accent" else 0.14))
+            if None in t.values():
+                bad.append(f"{sid}/{mode}: token không đọc được")
+                continue
+            pairs = list(SKIN_PAIRS)
+            for a, b in pairs:
+                count += 1
+                if contrast(t[a], t[b]) < 4.5:
+                    bad.append(f"{sid}/{mode} {a}/{b}={contrast(t[a], t[b]):.2f}")
+            # Nền nhiều màu (chuyển sắc): chữ nằm trên bề mặt phủ lên TỪNG mảng màu đó cũng phải đọc được.
+            for blob in re.findall(r"#[0-9a-fA-F]{6}", raw.get("app-bg", "")):
+                over = _color(raw["surface"], blob) if raw["surface"].startswith("rgb") else None
+                for a in ("text", "text2", "text3") if over else ():
+                    count += 1
+                    if contrast(t[a], over) < 4.5:
+                        bad.append(f"{sid}/{mode} {a}/kính-trên-{blob}={contrast(t[a], over):.2f}")
+    check(f"tương phản chữ ≥ 4,5:1 ở MỌI skin × chế độ ({len(ids)} skin, {count} cặp màu, kể cả kính trong suốt nhất)", not bad, ", ".join(bad[:14]) + (f" … (+{len(bad) - 14})" if len(bad) > 14 else ""))
+
+
 PAIRS = [("text", "bg"), ("text", "surface"), ("text2", "surface"), ("text2", "bg"), ("text3", "surface"), ("text3", "bg"), ("text3", "surface2"),
          ("accent", "surface"), ("on-accent", "accent"), ("accent", "accent-bg"), ("chi", "surface"), ("chi", "chi-bg"), ("thu", "surface"),
          ("thu", "thu-bg"), ("warn", "warn-bg"), ("chuyen", "surface"), ("danger", "surface")]
@@ -39,11 +117,13 @@ PAIRS = [("text", "bg"), ("text", "surface"), ("text2", "surface"), ("text2", "b
 def run(app_dir: str, check, head) -> None:
     head("TẦNG 0 — kiểm tĩnh (tương phản AA, cú pháp, metadata, không mã ngoài)")
     css = open(os.path.join(app_dir, "assets", "kieu.css"), encoding="utf-8").read()
-    light = tokens(css, ":root {")
-    dark = {**light, **tokens(css, ':root[data-theme="dark"] {')}
+    light = tokens(css, ':root, .pv[data-skin="default"] {')
+    dark = {**light, **tokens(css, ':root[data-theme="dark"], .pv[data-skin="default"][data-mode="dark"] {')}
     for name, t in (("sáng", light), ("tối", dark)):
         bad = [f"{a}/{b}={contrast(t[a], t[b]):.2f}" for a, b in PAIRS if contrast(t[a], t[b]) < 4.5]
         check(f"tương phản chữ ≥ 4,5:1 ở chủ đề {name} ({len(PAIRS)} cặp màu)", not bad, ", ".join(bad))
+    themes_css = open(os.path.join(app_dir, "assets", "themes.css"), encoding="utf-8").read()
+    skins(open(os.path.join(app_dir, "assets", "theme.js"), encoding="utf-8").read(), themes_css, check)
 
     node = shutil.which("node")
     files = [f for f in os.listdir(os.path.join(app_dir, "assets")) if f.endswith(".js")] + ["kiem.js"]
@@ -63,7 +143,8 @@ def run(app_dir: str, check, head) -> None:
     ext = [s for s in srcs if re.match(r"^(https?:)?//", s)]
     check("index.html không nạp script/CSS từ bên ngoài", not ext, ", ".join(ext))
     order = [s for s in srcs if s.endswith(".js")]
-    check("thứ tự nạp script: module thuần trước ui/views/app", order.index("assets/store.js") < order.index("assets/ui.js") < order.index("assets/views.js") < order.index("assets/dialogs.js") < order.index("assets/app.js"))
+    check("theme.js nạp trong <head>, TRƯỚC kieu.css (không nháy giao diện mặc định khi mở)", 0 <= html.find('src="assets/theme.js"') < html.find('href="assets/kieu.css"') < html.find('href="assets/themes.css"') < html.find("</head>"))
+    check("thứ tự nạp script: module thuần trước ui/views/app", order.index("assets/insights.js") < order.index("assets/store.js") and order.index("assets/dialogs.js") < order.index("assets/batch.js") < order.index("assets/app.js") and order.index("assets/store.js") < order.index("assets/ui.js") < order.index("assets/views.js") < order.index("assets/dialogs.js") < order.index("assets/app.js"))
 
     loop = []
     total = 0
@@ -76,11 +157,13 @@ def run(app_dir: str, check, head) -> None:
         if f != "kiem.js" and re.search(r"\beval\s*\(|new Function\s*\(", src):
             loop.append(f + ":eval")
     check("không có địa chỉ loopback đóng cứng, không eval/new Function", not loop, ", ".join(loop))
-    css_b = len(css.encode("utf-8"))
+    css_b = len(css.encode("utf-8")) + len(themes_css.encode("utf-8"))
     # NFR-06: 300 KB ban đầu, nâng lên 350 KB khi thêm nhóm người + nhập bằng AI (2026-10-08),
     # rồi 360 KB khi sổ khoản chung có lọc khoảng ngày + bộ lọc gập được (2026-10-17).
-    check(f"kích thước tài nguyên ≤ 360 KB (JS không tính kiem.js {(total - os.path.getsize(os.path.join(app_dir, 'kiem.js'))) // 1024} KB + CSS {css_b // 1024} KB)",
-          (total - os.path.getsize(os.path.join(app_dir, "kiem.js")) + css_b) <= 360 * 1024)
+    # 2026-12-20: chủ dự án cho nâng trần — thêm báo cáo thông minh (insights.js), nhập hàng loạt văn bản/ảnh (batch.js),
+    # 23 skin (theme.js + themes.css, nay tính cả vào CSS). Trần mới 520 KB: vẫn là MỘT lần tải nhỏ, service worker lưu sẵn.
+    check(f"kích thước tài nguyên ≤ 520 KB (JS không tính kiem.js {(total - os.path.getsize(os.path.join(app_dir, 'kiem.js'))) // 1024} KB + CSS {css_b // 1024} KB)",
+          (total - os.path.getsize(os.path.join(app_dir, "kiem.js")) + css_b) <= 520 * 1024)
     pwa(app_dir, html, check)
 
 

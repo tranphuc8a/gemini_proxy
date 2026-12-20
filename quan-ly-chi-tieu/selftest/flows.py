@@ -162,9 +162,9 @@ def flows(browser, base, check, shots, out):
     # --- nhập từ văn bản (dòng thật trong PDF)
     t.go("cai-dat")
     p.click('[data-act="import-text"]')
-    p.fill("#it-text", "Tháng 3 tuần 1:\n27/2: vé xe buýt tháng 3: 280K\n1/3: Mua data 4G 12 tháng: 840K\n2/3: Thưởng PI: 19.485.250\nT2-T6: 72/2 (chè) + 43/1 (bún đậu)\nCắt tóc bác Chữ")
+    p.fill("#bi-text", "Tháng 3 tuần 1:\n27/2: vé xe buýt tháng 3: 280K\n1/3: Mua data 4G 12 tháng: 840K\n2/3: Thưởng PI: 19.485.250\nT2-T6: 72/2 (chè) + 43/1 (bún đậu)\nCắt tóc bác Chữ")
     p.click("dialog [data-parse]")
-    table = p.inner_text("#it-out")
+    table = p.inner_text("#bi-out")
     check("dán ghi chú: nhận 3 dòng, bỏ qua tiêu đề, báo dòng gộp nhiều ngày và dòng thiếu số tiền",
           "Bỏ qua" in table and "nhiều ngày" in table and "Chưa hiểu" in table and p.inner_text("dialog [data-do]") == "Nhập 3 khoản", table.replace("\n", " | ")[:300])
     snap(t, shots, out, "10-nhap-ghi-chu")
@@ -172,8 +172,8 @@ def flows(browser, base, check, shots, out):
     p.click("dialog [data-do]")
     p.wait_for_selector("dialog", state="detached")
     check("nhập 3 khoản từ ghi chú → đúng 3 giao dịch mới", ev("() => QL.app.engine.getDoc().transactions.length") == n1 + 3)
-    p.click('[data-act="import-text"]'); p.fill("#it-text", "27/2: vé xe buýt tháng 3: 280K"); p.click("dialog [data-parse]")
-    check("dán lại cùng dòng → bị đánh dấu 'trùng', mặc định không nhập", "trùng" in p.inner_text("#it-out") and p.is_disabled("dialog [data-do]"))
+    p.click('[data-act="import-text"]'); p.fill("#bi-text", "27/2: vé xe buýt tháng 3: 280K"); p.click("dialog [data-parse]")
+    check("dán lại cùng dòng → bị đánh dấu 'đã có trong sổ', mặc định không nhập", "đã có trong sổ" in p.inner_text("#bi-out") and p.is_disabled("dialog [data-do]"))
     p.keyboard.press("Escape")
 
     # --- CSV

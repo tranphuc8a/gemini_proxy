@@ -1,0 +1,336 @@
+/* themes.css — các skin của Quản lý chi tiêu. Nạp SAU kieu.css.
+
+   Mỗi skin chỉ đặt token GỐC (nền, bề mặt, chữ, màu nhấn, chi/thu/cảnh báo) cho bản sáng
+   ([data-skin="x"]) và bản tối ([data-skin="x"][data-mode="dark"]); các token suy ra (nền nhạt của
+   màu nhấn/chi/thu, màu rê chuột, toast…) tính bằng color-mix ở khối "suy ra" bên dưới.
+   `:is(:root, .pv)` để cùng một bộ token dùng cho cả trang lẫn ô xem trước (.pv) trong Cài đặt.
+
+   Thêm skin: (1) một dòng trong SKINS của theme.js, (2) hai khối token ở đây. kiem.js kiểm hai nơi khớp
+   nhau; selftest kiểm độ tương phản chữ/nền của MỌI skin × chế độ. */
+
+:is(:root, .pv)[data-mode="light"] { color-scheme: light; }
+:is(:root, .pv)[data-mode="dark"] { color-scheme: dark; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px rgba(0, 0, 0, .35); --backdrop: rgba(0, 0, 0, .62); }
+
+/* ---------------------------------------------------------------- suy ra */
+:is(:root, .pv)[data-skin]:not([data-skin="default"]), :root[data-accent] {
+  --accent-hover: color-mix(in srgb, var(--accent) 84%, var(--text));
+  --accent-bg: color-mix(in srgb, var(--accent) 15%, var(--surface-solid));
+  --chi-bg: color-mix(in srgb, var(--chi) 14%, var(--surface-solid));
+  --thu-bg: color-mix(in srgb, var(--thu) 14%, var(--surface-solid));
+  --warn-bg: color-mix(in srgb, var(--warn) 16%, var(--surface-solid));
+  --chuyen: var(--accent); --chuyen-bg: var(--accent-bg); --danger: var(--chi);
+}
+:is(:root, .pv)[data-skin]:not([data-skin="default"]) {
+  --toast-bg: color-mix(in srgb, var(--text) 94%, var(--bg)); --toast-fg: var(--bg);
+  --toast-act: color-mix(in srgb, var(--accent) 45%, var(--bg));
+}
+
+/* ------------------------------------------------------------- Material */
+:is(:root, .pv)[data-skin="material"] {
+  --font: Roboto, "Google Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bg: #f6f2fb; --surface: #fffbff; --surface2: #ebe5f2; --border: #cac4d0;
+  --text: #1d1b20; --text2: #49454f; --text3: #625b71;
+  --accent: #6750a4; --on-accent: #ffffff; --chi: #b3261e; --thu: #146c43; --warn: #7d5700;
+  --radius: 20px; --radius-sm: 12px; --radius-btn: 999px; --card-bd: transparent; --fw-h: 500;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 1px 3px 1px rgba(0, 0, 0, .08);
+}
+:is(:root, .pv)[data-skin="material"][data-mode="dark"] {
+  --bg: #141218; --surface: #211f26; --surface2: #2b2930; --border: #49454f;
+  --text: #e6e0e9; --text2: #cac4d0; --text3: #a39db0;
+  --accent: #d0bcff; --on-accent: #381e72; --chi: #f2b8b5; --thu: #7fd8a4; --warn: #f1c05c;
+}
+:root[data-skin="material"] .fab { border-radius: 18px; }
+:root[data-skin="material"] .side a { border-radius: 999px; }
+:root[data-skin="material"] .seg, :root[data-skin="material"] .seg button { border-radius: 999px; }
+
+/* ----------------------------------------------------------- Ant Design */
+:is(:root, .pv)[data-skin="ant"] {
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --bg: #f5f5f5; --surface: #ffffff; --surface2: #f0f0f0; --border: #d9d9d9;
+  --text: #1f1f1f; --text2: #595959; --text3: #6b6b6b;
+  --accent: #005de5; --on-accent: #ffffff; --chi: #c91221; --thu: #237804; --warn: #955800;
+  --radius: 8px; --radius-sm: 6px; --radius-pill: 6px; --fw-h: 600;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .03), 0 1px 6px -1px rgba(0, 0, 0, .02), 0 2px 4px rgba(0, 0, 0, .02);
+}
+:is(:root, .pv)[data-skin="ant"][data-mode="dark"] {
+  --bg: #000000; --surface: #141414; --surface2: #1f1f1f; --border: #424242;
+  --text: #e8e8e8; --text2: #bfbfbf; --text3: #8c8c8c;
+  --accent: #4c9aff; --on-accent: #001d44; --chi: #ff7875; --thu: #73d13d; --warn: #ffc53d;
+}
+
+/* ------------------------------------------------------------ Blueprint */
+:is(:root, .pv)[data-skin="blueprint"] {
+  --font: -apple-system, "BlinkMacSystemFont", "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Helvetica Neue", "Icons16", sans-serif;
+  --bg: #f6f7f9; --surface: #ffffff; --surface2: #edeff2; --border: #c5cbd3;
+  --text: #1c2127; --text2: #404854; --text3: #5f6b7c;
+  --accent: #2966be; --on-accent: #ffffff; --chi: #be3236; --thu: #1c6e42; --warn: #935610;
+  --radius: 4px; --radius-sm: 3px; --radius-pill: 3px; --fw-h: 600; --pad: 14px; --card-bd: transparent;
+  --shadow: 0 0 0 1px rgba(17, 20, 24, .1), 0 1px 1px rgba(17, 20, 24, .2);
+}
+:is(:root, .pv)[data-skin="blueprint"][data-mode="dark"] {
+  --bg: #1c2127; --surface: #252a31; --surface2: #2f343c; --border: #404854;
+  --text: #f6f7f9; --text2: #c5cbd3; --text3: #abb3bf;
+  --accent: #8abbff; --on-accent: #111418; --chi: #fa999c; --thu: #72ca9b; --warn: #fbb360;
+  --shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 1px 1px rgba(17, 20, 24, .4);
+}
+:root[data-skin="blueprint"] .fab { border-radius: 6px; }
+:root[data-skin="blueprint"] .brand b { border-radius: 4px; }
+
+/* --------------------------------------------------------- Liquid Glass */
+:is(:root, .pv)[data-skin="glass"] {
+  --bg: #dfe7f5; --chrome: #dfe7f5;
+  --app-bg: radial-gradient(1100px 700px at 6% -10%, #9fd0ff 0%, transparent 60%), radial-gradient(900px 600px at 100% 0%, #ffc6e6 0%, transparent 55%),
+    radial-gradient(900px 700px at 60% 110%, #b9f3d8 0%, transparent 60%), linear-gradient(160deg, #e8eefc, #f4eafc);
+  --surface: rgb(255 255 255 / var(--ga, .6)); --surface2: rgb(110 130 170 / .16);
+  --surface-solid: rgb(246 249 255 / max(.9, var(--ga, .6)));
+  --border: rgb(70 90 130 / .24); --card-bd: rgb(255 255 255 / .78);
+  --text: #101828; --text2: #2f3b52; --text3: #48566f;
+  --accent: #0a5bd4; --on-accent: #ffffff; --chi: #b3261e; --thu: #0a6b36; --warn: #7a4a00;
+  --radius: 22px; --radius-sm: 13px; --bf: blur(var(--blur, 18px)) saturate(165%);
+  --shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 10px 30px rgb(40 60 110 / .14);
+}
+:is(:root, .pv)[data-skin="glass"][data-mode="dark"] {
+  --bg: #0b1020; --chrome: #0b1020;
+  --app-bg: radial-gradient(1100px 700px at 6% -10%, #1b3a8a 0%, transparent 60%), radial-gradient(900px 600px at 100% 0%, #5a1e6e 0%, transparent 55%),
+    radial-gradient(900px 700px at 60% 110%, #0e5a56 0%, transparent 60%), linear-gradient(160deg, #070b16, #0d1022);
+  --surface: rgb(30 38 62 / var(--ga, .6)); --surface2: rgb(255 255 255 / .1);
+  --surface-solid: rgb(22 28 48 / max(.9, var(--ga, .6)));
+  --border: rgb(255 255 255 / .2); --card-bd: rgb(255 255 255 / .16);
+  --text: #f4f6ff; --text2: #d3d9ee; --text3: #aeb8d4;
+  --accent: #7db8ff; --on-accent: #06122b; --chi: #ffa39b; --thu: #7cecb3; --warn: #ffd27a;
+  --shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 12px 34px rgb(0 0 0 / .4);
+}
+:root[data-skin="glass"] .btn:not(.primary):not(.danger):not(.ghost), :root[data-skin="glass"] .chip:not(.on):not(.warn) { -webkit-backdrop-filter: var(--bf); backdrop-filter: var(--bf); }
+@media print { :root[data-skin] body { background: #fff !important; } }
+
+/* ------------------------------------------------------------ Developer */
+:is(:root, .pv)[data-skin="dev"] {
+  --font: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono", "Fira Code", Consolas, "Liberation Mono", monospace;
+  --bg: #f3f3f3; --surface: #ffffff; --surface2: #e8e8e8; --border: #cecece;
+  --text: #1f1f1f; --text2: #3b3b3b; --text3: #616161;
+  --accent: #005fb8; --on-accent: #ffffff; --chi: #c12d0f; --thu: #187533; --warn: #895503;
+  --radius: 5px; --radius-sm: 4px; --radius-pill: 4px; --fw-h: 600; --card-shadow: none;
+}
+:is(:root, .pv)[data-skin="dev"][data-mode="dark"] {
+  --bg: #181818; --surface: #1f1f1f; --surface2: #2a2a2a; --border: #3c3c3c;
+  --text: #d4d4d4; --text2: #b8b8b8; --text3: #9d9d9d;
+  --accent: #4fc1ff; --on-accent: #04121d; --chi: #f48771; --thu: #89d185; --warn: #cca700;
+}
+:root[data-skin="dev"] body { font-size: 15px; letter-spacing: -.01em; }
+:root[data-skin="dev"] .view-head h2::before { content: "$ "; color: var(--thu); }
+:root[data-skin="dev"] .card > h3::before, :root[data-skin="dev"] section > h3::before { content: "// "; color: var(--text3); font-weight: 400; }
+:root[data-skin="dev"] .fab { border-radius: 8px; }
+
+/* ----------------------------------------------------------- Thiên nhiên */
+:is(:root, .pv)[data-skin="nature"] {
+  --bg: #f1efe2; --app-bg: radial-gradient(900px 500px at 100% -10%, #dcebc9 0%, transparent 60%), #f1efe2;
+  --surface: #fbfaf3; --surface2: #e7e4d2; --border: #cfcbb1;
+  --text: #25301e; --text2: #44523a; --text3: #5b6a50;
+  --accent: #2f6b2c; --on-accent: #ffffff; --chi: #a8361f; --thu: #1f6a3a; --warn: #7a5200;
+  --radius: 18px; --radius-sm: 11px; --shadow: 0 1px 2px rgba(60, 70, 40, .08), 0 8px 20px rgba(60, 70, 40, .08);
+}
+:is(:root, .pv)[data-skin="nature"][data-mode="dark"] {
+  --bg: #121811; --app-bg: radial-gradient(900px 500px at 100% -10%, #1d3320 0%, transparent 60%), #121811;
+  --surface: #1a231a; --surface2: #243024; --border: #35452f;
+  --text: #e6eddc; --text2: #c2cdb4; --text3: #9aa88b;
+  --accent: #8fcf78; --on-accent: #10240c; --chi: #f0947f; --thu: #86d99a; --warn: #e6c36a;
+}
+
+/* -------------------------------------------------------------- Đại dương */
+:is(:root, .pv)[data-skin="ocean"] {
+  --bg: #eaf4fb; --app-bg: linear-gradient(180deg, #d4ecff 0, #eaf4fb 420px); --chrome: #ffffff;
+  --surface: #ffffff; --surface2: #e1eef7; --border: #c3d9e8;
+  --text: #0b2a3d; --text2: #2c4a5e; --text3: #46657b;
+  --accent: #006aa2; --on-accent: #ffffff; --chi: #bb382a; --thu: #0b7355; --warn: #865700;
+  --radius: 16px; --radius-sm: 10px;
+}
+:is(:root, .pv)[data-skin="ocean"][data-mode="dark"] {
+  --bg: #06141f; --app-bg: linear-gradient(180deg, #0a2a47 0, #06141f 460px); --chrome: #0d2233;
+  --surface: #0d2233; --surface2: #143046; --border: #1f4259;
+  --text: #e3f2fb; --text2: #b3cfe0; --text3: #8bacbf;
+  --accent: #48cae4; --on-accent: #03222b; --chi: #ff9a8f; --thu: #5eead4; --warn: #fcd34d;
+}
+
+/* -------------------------------------------------------------- Hoàng hôn */
+:is(:root, .pv)[data-skin="sunset"] {
+  --bg: #fff5ee; --app-bg: linear-gradient(160deg, #ffe4d1, #ffeef5 55%, #fff5ee); --chrome: #fffdfb;
+  --surface: #fffdfb; --surface2: #ffe9db; --border: #efc9b3;
+  --text: #3b1f1a; --text2: #643a31; --text3: #7d5246;
+  --accent: #b63d0c; --on-accent: #ffffff; --chi: #b91c1c; --thu: #236b41; --warn: #875000;
+  --radius: 16px; --radius-sm: 10px;
+}
+:is(:root, .pv)[data-skin="sunset"][data-mode="dark"] {
+  --bg: #1b1016; --app-bg: linear-gradient(160deg, #331528, #1a1020 55%, #241a10); --chrome: #261821;
+  --surface: #261821; --surface2: #33202b; --border: #4a2f3c;
+  --text: #ffeee6; --text2: #e2c3bb; --text3: #bb9a94;
+  --accent: #ff9e64; --on-accent: #331400; --chi: #ff9a9a; --thu: #7ee0a1; --warn: #ffd166;
+}
+
+/* ------------------------------------------------------------ Hoa anh đào */
+:is(:root, .pv)[data-skin="sakura"] {
+  --bg: #fff3f7; --app-bg: radial-gradient(800px 420px at 0 -10%, #ffd9e6 0%, transparent 65%), #fff3f7;
+  --surface: #ffffff; --surface2: #fde6ee; --border: #f0c6d4;
+  --text: #3d2330; --text2: #63404f; --text3: #7d5668;
+  --accent: #bd245a; --on-accent: #ffffff; --chi: #b42318; --thu: #24754a; --warn: #875000;
+  --radius: 18px; --radius-sm: 11px;
+}
+:is(:root, .pv)[data-skin="sakura"][data-mode="dark"] {
+  --bg: #1f141a; --app-bg: radial-gradient(800px 420px at 0 -10%, #3d1f2c 0%, transparent 65%), #1f141a;
+  --surface: #2a1b23; --surface2: #38242f; --border: #523545;
+  --text: #fde8ef; --text2: #e3bfcd; --text3: #bd96a8;
+  --accent: #ff8fb3; --on-accent: #3d0a1f; --chi: #ff9d94; --thu: #8ce0a8; --warn: #ffd27a;
+}
+
+/* ------------------------------------------------------------------ Giấy */
+:is(:root, .pv)[data-skin="paper"] {
+  --font: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  --bg: #f1e8d2; --surface: #faf5e6; --surface2: #e9dfc4; --border: #d2c5a1;
+  --text: #33291f; --text2: #54432f; --text3: #6a5840;
+  --accent: #7a4a1e; --on-accent: #ffffff; --chi: #9c2c1c; --thu: #37612a; --warn: #734c00;
+  --radius: 6px; --radius-sm: 4px; --shadow: 0 1px 2px rgba(70, 50, 20, .1), 0 4px 12px rgba(70, 50, 20, .07);
+}
+:is(:root, .pv)[data-skin="paper"][data-mode="dark"] {
+  --bg: #1d1a15; --surface: #26221b; --surface2: #322c22; --border: #4a4132;
+  --text: #eadfc8; --text2: #cdbf9f; --text3: #a89b7d;
+  --accent: #d9a45f; --on-accent: #2a1a05; --chi: #e99582; --thu: #a3c585; --warn: #e0b860;
+}
+
+/* -------------------------------------------------------- Đen tuyệt đối */
+:is(:root, .pv)[data-skin="oled"] {
+  --bg: #000000; --surface: #0b0b0b; --surface2: #181818; --border: #2a2a2a; --card-bd: #1f1f1f;
+  --text: #f5f5f5; --text2: #c7c7c7; --text3: #949494;
+  --accent: #3b9bff; --on-accent: #00122b; --chi: #ff6f66; --thu: #30d158; --warn: #ffd60a;
+  --card-shadow: none; --radius: 16px; --radius-sm: 10px;
+}
+
+/* -------------------------------------------------------- Tương phản cao */
+:is(:root, .pv)[data-skin="contrast"] {
+  --bg: #ffffff; --surface: #ffffff; --surface2: #ececec; --border: #000000;
+  --text: #000000; --text2: #111111; --text3: #2e2e2e;
+  --accent: #0033cc; --on-accent: #ffffff; --chi: #a40000; --thu: #005a1e; --warn: #5e3600;
+  --bw: 2px; --card-shadow: none; --radius: 10px; --radius-sm: 6px;
+}
+:is(:root, .pv)[data-skin="contrast"][data-mode="dark"] {
+  --bg: #000000; --surface: #000000; --surface2: #1c1c1c; --border: #ffffff;
+  --text: #ffffff; --text2: #f0f0f0; --text3: #d6d6d6;
+  --accent: #ffe600; --on-accent: #000000; --chi: #ffa39b; --thu: #7dff9b; --warn: #ffd24d;
+}
+:root[data-skin="contrast"] :focus-visible { outline-width: 4px; }
+:root[data-skin="contrast"] a { text-decoration-thickness: 2px; }
+
+/* ---------------------------------------------------------------- GitHub */
+:is(:root, .pv)[data-skin="github"] {
+  --bg: #f6f8fa; --surface: #ffffff; --surface2: #eff2f5; --border: #d0d7de;
+  --text: #1f2328; --text2: #424a53; --text3: #59636e;
+  --accent: #0963ce; --on-accent: #ffffff; --chi: #c5202c; --thu: #187533; --warn: #885b00;
+  --radius: 8px; --radius-sm: 6px; --fw-h: 600; --shadow: 0 1px 0 rgba(31, 35, 40, .04);
+}
+:is(:root, .pv)[data-skin="github"][data-mode="dark"] {
+  --bg: #0d1117; --surface: #161b22; --surface2: #21262d; --border: #30363d;
+  --text: #e6edf3; --text2: #b1bac4; --text3: #8d96a0;
+  --accent: #4a96f8; --on-accent: #04111f; --chi: #ff7b72; --thu: #3fb950; --warn: #d29922;
+  --shadow: 0 0 0 1px rgba(1, 4, 9, .4);
+}
+
+/* --------------------------------------------------------------- Dracula */
+:is(:root, .pv)[data-skin="dracula"] {                       /* bản sáng: Alucard */
+  --bg: #f5f1e0; --surface: #fffbeb; --surface2: #ece7d1; --border: #cfcab4;
+  --text: #1f1f1f; --text2: #3f3f46; --text3: #5c5c66;
+  --accent: #644ac9; --on-accent: #ffffff; --chi: #b73626; --thu: #14710a; --warn: #9e4a13;
+}
+:is(:root, .pv)[data-skin="dracula"][data-mode="dark"] {
+  --bg: #21222c; --surface: #282a36; --surface2: #343746; --border: #44475a;
+  --text: #f8f8f2; --text2: #d6d8e6; --text3: #9aa5ce;
+  --accent: #c199f9; --on-accent: #1e1430; --chi: #ff7a7a; --thu: #50fa7b; --warn: #ffb86c;
+}
+
+/* ------------------------------------------------------------------ Nord */
+:is(:root, .pv)[data-skin="nord"] {
+  --bg: #eceff4; --surface: #ffffff; --surface2: #e5e9f0; --border: #cbd3e0;
+  --text: #2e3440; --text2: #434c5e; --text3: #566178;
+  --accent: #486991; --on-accent: #ffffff; --chi: #a8444e; --thu: #4a7335; --warn: #8a5a14;
+}
+:is(:root, .pv)[data-skin="nord"][data-mode="dark"] {
+  --bg: #2e3440; --surface: #3b4252; --surface2: #434c5e; --border: #566178;
+  --text: #eceff4; --text2: #d8dee9; --text3: #b6c0d2;
+  --accent: #add2e2; --on-accent: #1d2a30; --chi: #eebcc1; --thu: #bed0b0; --warn: #ebcb8b;
+}
+
+/* ------------------------------------------------------------- Solarized */
+:is(:root, .pv)[data-skin="solarized"] {
+  --bg: #eee8d5; --surface: #fdf6e3; --surface2: #e6dfc8; --border: #cfc8ae;
+  --text: #073642; --text2: #3d5560; --text3: #50656c;
+  --accent: #176599; --on-accent: #ffffff; --chi: #b8261f; --thu: #556d00; --warn: #805b00;
+}
+:is(:root, .pv)[data-skin="solarized"][data-mode="dark"] {
+  --bg: #002b36; --surface: #073642; --surface2: #0f4552; --border: #23596a;
+  --text: #eee8d5; --text2: #b9c4c4; --text3: #9fadad;
+  --accent: #5dbbee; --on-accent: #00222c; --chi: #f48b87; --thu: #a8c023; --warn: #d7a82a;
+}
+
+/* --------------------------------------------------------------- Gruvbox */
+:is(:root, .pv)[data-skin="gruvbox"] {
+  --bg: #f2e5bc; --surface: #fbf1c7; --surface2: #ebdbb2; --border: #d5c4a1;
+  --text: #3c3836; --text2: #504945; --text3: #665c54;
+  --accent: #a93803; --on-accent: #ffffff; --chi: #9d0006; --thu: #5f5e0b; --warn: #835200;
+}
+:is(:root, .pv)[data-skin="gruvbox"][data-mode="dark"] {
+  --bg: #1d2021; --surface: #282828; --surface2: #3c3836; --border: #504945;
+  --text: #ebdbb2; --text2: #d5c4a1; --text3: #b1a290;
+  --accent: #fabd2f; --on-accent: #282828; --chi: #fb7967; --thu: #b8bb26; --warn: #fe8019;
+}
+
+/* ----------------------------------------------------------- Tokyo Night */
+:is(:root, .pv)[data-skin="tokyo"] {
+  --bg: #e1e2e7; --surface: #f2f3f7; --surface2: #d5d6db; --border: #b9bccb;
+  --text: #1f2335; --text2: #343b58; --text3: #4c5374;
+  --accent: #2259c7; --on-accent: #ffffff; --chi: #b32b4e; --thu: #3f6a26; --warn: #7d5a26;
+}
+:is(:root, .pv)[data-skin="tokyo"][data-mode="dark"] {
+  --bg: #16161e; --surface: #1f2335; --surface2: #292e42; --border: #3b4261;
+  --text: #c0caf5; --text2: #a9b1d6; --text3: #8c95c0;
+  --accent: #7aa2f7; --on-accent: #0b1430; --chi: #f7768e; --thu: #9ece6a; --warn: #e0af68;
+}
+
+/* ------------------------------------------------------------ Catppuccin */
+:is(:root, .pv)[data-skin="catppuccin"] {                    /* Latte */
+  --bg: #e6e9ef; --surface: #eff1f5; --surface2: #dce0e8; --border: #bcc0cc;
+  --text: #4c4f69; --text2: #51546d; --text3: #5c5f77;
+  --accent: #772adf; --on-accent: #ffffff; --chi: #b60f32; --thu: #266b1a; --warn: #944700;
+}
+:is(:root, .pv)[data-skin="catppuccin"][data-mode="dark"] {  /* Mocha */
+  --bg: #11111b; --surface: #1e1e2e; --surface2: #313244; --border: #45475a;
+  --text: #cdd6f4; --text2: #bac2de; --text3: #979cb5;
+  --accent: #cba6f7; --on-accent: #1e1030; --chi: #f38ba8; --thu: #a6e3a1; --warn: #f9e2af;
+}
+
+/* ------------------------------------------------------------- Rosé Pine */
+:is(:root, .pv)[data-skin="rosepine"] {                      /* Dawn */
+  --bg: #f2e9e1; --surface: #fffaf3; --surface2: #f0e4d9; --border: #dccfc6;
+  --text: #464261; --text2: #575279; --text3: #676384;
+  --accent: #7253a0; --on-accent: #ffffff; --chi: #9b4c64; --thu: #1f6079; --warn: #895600;
+}
+:is(:root, .pv)[data-skin="rosepine"][data-mode="dark"] {
+  --bg: #191724; --surface: #1f1d2e; --surface2: #26233a; --border: #403d52;
+  --text: #e0def4; --text2: #c4c1dd; --text3: #9c98b8;
+  --accent: #c4a7e7; --on-accent: #1e1432; --chi: #eb6f92; --thu: #9ccfd8; --warn: #f6c177;
+}
+
+/* -------------------------------------------------------------- One Dark */
+:is(:root, .pv)[data-skin="onedark"] {                       /* One Light */
+  --bg: #eaeaeb; --surface: #fafafa; --surface2: #e5e5e6; --border: #cfcfd1;
+  --text: #2a2c33; --text2: #383a42; --text3: #5a5d67;
+  --accent: #295dd0; --on-accent: #ffffff; --chi: #b6372d; --thu: #2b722a; --warn: #845b00;
+}
+:is(:root, .pv)[data-skin="onedark"][data-mode="dark"] {
+  --bg: #21252b; --surface: #282c34; --surface2: #323842; --border: #3e4451;
+  --text: #d7dae0; --text2: #abb2bf; --text3: #9ba3b2;
+  --accent: #67b2f0; --on-accent: #0a1a2a; --chi: #eb8f97; --thu: #98c379; --warn: #e5c07b;
+}
+
+/* --------------------------------------------------------------- Monokai */
+:is(:root, .pv)[data-skin="monokai"] {
+  --bg: #1e1f1c; --surface: #272822; --surface2: #34352f; --border: #49483e;
+  --text: #f8f8f2; --text2: #cfcfc2; --text3: #a59f85;
+  --accent: #66d9ef; --on-accent: #06242b; --chi: #ff6e9f; --thu: #a6e22e; --warn: #fd971f;
+}

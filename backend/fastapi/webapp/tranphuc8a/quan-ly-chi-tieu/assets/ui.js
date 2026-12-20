@@ -9,9 +9,19 @@
   function $$(sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); }
 
   /* ---------------------------------------------------------------- toast */
+  /* <dialog> modal nằm ở "top layer", che mọi thứ khác: đang có hộp thoại thì toast phải nằm TRONG hộp trên cùng. */
+  function toastBox() {
+    var open = $$("dialog[open]"), host = open.length ? open[open.length - 1] : null;
+    if (!host) return $("#toasts");
+    var box = null;
+    for (var i = 0; i < host.children.length; i++) if (host.children[i].className === "toasts") box = host.children[i];
+    if (!box) { box = document.createElement("div"); box.className = "toasts"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); host.appendChild(box); }
+    return box;
+  }
+  var dlgSeq = 0;
   function toast(message, opt) {
     opt = opt || {};
-    var box = $("#toasts");
+    var box = toastBox();
     var el = document.createElement("div");
     el.className = "toast";
     el.innerHTML = '<span>' + esc(message) + "</span>" + (opt.action ? '<button type="button">' + esc(opt.label || "Hoàn tác") + "</button>" : "");
@@ -32,20 +42,35 @@
     opt = opt || {};
     var el = document.createElement("dialog");
     el.className = "dlg" + (opt.wide ? " wide" : "") + (opt.center ? " center" : "");
-    el.setAttribute("aria-labelledby", "dlg-t");
-    el.innerHTML = '<div class="dlg-in"><div class="dlg-head"><h2 id="dlg-t">' + esc(title) + '</h2>' +
+    var tid = "dlg-t" + (++dlgSeq);                    // hộp thoại chồng nhau không được trùng id tiêu đề
+    el.setAttribute("aria-labelledby", tid);
+    el.innerHTML = '<div class="dlg-in"><div class="dlg-head"><h2 id="' + tid + '">' + esc(title) + '</h2>' +
       '<button type="button" class="icon-btn" data-close aria-label="Đóng">✕</button></div>' +
       '<div class="dlg-body">' + bodyHtml + "</div>" + (footHtml ? '<div class="dlg-foot">' + footHtml + "</div>" : "") + "</div>";
     document.body.appendChild(el);
     var opener = document.activeElement;
     function close(result) { if (el.open) el.close(); el._result = result; }
+    /* opt.dirty() trả true khi còn nội dung chưa lưu: Esc / bấm nền / nút ✕ phải hỏi lại trước khi bỏ. */
+    var asking = false;
+    function tryClose() {
+      if (!opt.dirty || !opt.dirty() || asking) { if (!asking) close(); return; }
+      asking = true;
+      confirmBox("Bỏ nội dung chưa lưu?", opt.dirtyText || "Những gì bạn vừa nhập trong hộp này sẽ mất.", "Bỏ", true).then(function (ok) { asking = false; if (ok) close(); });
+    }
+    el.addEventListener("cancel", function (e) { if (opt.dirty && opt.dirty()) { e.preventDefault(); tryClose(); } });
+    var downOnBackdrop = false;
+    el.addEventListener("mousedown", function (e) { downOnBackdrop = e.target === el; });
     el.addEventListener("close", function () {
+      var tb = null, main = $("#toasts");
+      for (var i = 0; i < el.children.length; i++) if (el.children[i].className === "toasts") tb = el.children[i];
+      if (tb && main) while (tb.firstChild) main.appendChild(tb.firstChild);       // toast đang hiện đi theo ra ngoài
       if (el.parentNode) el.parentNode.removeChild(el);
       if (opener && opener.focus && document.contains(opener)) { try { opener.focus(); } catch (e) { /* bỏ qua */ } }
       if (opt.onClose) opt.onClose(el._result);
     });
     el.addEventListener("click", function (e) {
-      if (e.target === el || (e.target.closest && e.target.closest("[data-close]"))) close();
+      // Kéo chọn chữ rồi thả chuột ra nền KHÔNG được đóng hộp (mất cả biểu mẫu): chỉ đóng khi cú bấm bắt đầu ở nền.
+      if (e.target === el ? downOnBackdrop : (e.target.closest && e.target.closest("[data-close]"))) tryClose();
     });
     el.showModal();
     var first = opt.focus ? el.querySelector(opt.focus) : el.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea");

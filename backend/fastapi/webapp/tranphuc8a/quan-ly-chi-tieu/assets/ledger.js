@@ -476,11 +476,11 @@
   }
 
   /* -------------------------------------------------------------------- định kỳ */
-  function occurrences(rule, today) {
+  function occurrences(rule, today, done) {
     var D = QL.dates, out = [];
     var limit = rule.endOn && rule.endOn < today ? rule.endOn : today;
     if (rule.startOn > limit) return out;
-    function ok(d) { return d >= rule.startOn && d <= limit && (!rule.lastDoneOn || d > rule.lastDoneOn); }
+    function ok(d) { return d >= rule.startOn && d <= limit && (!rule.lastDoneOn || d > rule.lastDoneOn) && !(done && done[QL.model.recurringTxId(rule.id, d)]); }
     if (rule.frequency === "weekly") {
       var d = D.addDays(rule.startOn, (rule.day - D.weekday(rule.startOn) + 7) % 7);
       for (; d <= limit && out.length < 12; d = D.addDays(d, 7)) if (ok(d)) out.push(d);
@@ -500,10 +500,12 @@
 
   /** Mọi lần đến hạn chưa xử lý tính tới `today` (tối đa 12 lần/quy tắc). */
   function dueRecurring(doc, today) {
-    var out = [];
+    var out = [], done = {};
+    // Sau khi gộp, lastDoneOn có thể lùi lại (bản quy tắc sửa muộn hơn thắng): lần nào đã có giao dịch thì coi như xong.
+    if (doc.recurring.length) doc.transactions.forEach(function (t) { if (t.recurringId) done[t.id] = true; });
     doc.recurring.forEach(function (r) {
       if (!r.active) return;
-      occurrences(r, today).forEach(function (d) { out.push({ rule: r, dueOn: d }); });
+      occurrences(r, today, done).forEach(function (d) { out.push({ rule: r, dueOn: d }); });
     });
     return out.sort(function (a, b) { return a.dueOn < b.dueOn ? -1 : (a.dueOn > b.dueOn ? 1 : 0); });
   }
@@ -644,7 +646,7 @@
     personBalances: personBalances, settlementOf: settlementOf, sharedWith: sharedWith, settlementMessage: settlementMessage,
     groupMembers: groupMembers, groupsOfPerson: groupsOfPerson, sharedLedger: sharedLedger, settleUp: settleUp,
     groupStatement: groupStatement, groupSettlementMessage: groupSettlementMessage, payerOf: payerOf,
-    periodSummary: periodSummary, compareWithPrevious: compareWithPrevious, monthlySeries: monthlySeries, topExpenses: topExpenses,
+    firstDate: firstDate, periodSummary: periodSummary, compareWithPrevious: compareWithPrevious, monthlySeries: monthlySeries, topExpenses: topExpenses,
     budgetProgress: budgetProgress, savingsInfo: savingsInfo, depositAlerts: depositAlerts,
     occurrences: occurrences, dueRecurring: dueRecurring,
     filterTx: filterTx, groupByDay: groupByDay, quickTemplates: quickTemplates, billSplit: billSplit, findDuplicate: findDuplicate, byId: byId, meOf: meOf

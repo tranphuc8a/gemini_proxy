@@ -145,7 +145,9 @@ def groups_flow(browser, base, check, shots, out):
     p.wait_for_selector('select[name="per"]')
     lab = ev("t => { const r = QL.dates.rangePreset('7d', t); return QL.dates.period('custom', r.from, r).label; }", today)
     sel = ev("() => { const s = document.querySelector('select[name=per]'); return s.options[s.selectedIndex].text; }")
-    check("'Quyết toán' từ khoảng ngày tự chọn → kỳ quyết toán chọn sẵn đúng khoảng đó", sel == lab, f"{sel!r} != {lab!r}")
+    # Chủ nhật thì "7 ngày qua" trùng đúng tuần này — hộp quyết toán gọi nó bằng tên quen "Tuần này".
+    same_week = ev("t => { const r = QL.dates.rangePreset('7d', t); return r.from === QL.dates.startOfWeek(t) && r.to === QL.dates.endOfWeek(t); }", today)
+    check("'Quyết toán' từ khoảng ngày tự chọn → kỳ quyết toán chọn sẵn đúng khoảng đó", sel == lab or (same_week and sel == "Tuần này"), f"{sel!r} != {lab!r}")
     p.keyboard.press("Escape")
     p.click('[data-act="group-detail"]')
     p.wait_for_selector("#sl-out .item")
@@ -236,11 +238,11 @@ def ai_flow(browser, base, check, shots, out):
     # 1. máy chủ thật: selftest chạy với AI_ENABLED=false
     t.go("giao-dich")
     p.click('[data-act="import-ai"]')
-    p.wait_for_function("() => (document.querySelector('#it-ai-state') || {}).textContent")
-    p.fill("#it-text", "cơm 57k")
+    p.wait_for_function("() => (document.querySelector('#bi-state') || {}).textContent")
+    p.fill("#bi-text", "cơm 57k")
     p.click("dialog [data-ai]")
     p.wait_for_timeout(300)
-    check("AI trên máy chủ thật đang tắt → nói rõ, không gửi văn bản đi", "AI đang tắt" in p.inner_text("#it-ai-state") and not spending_calls, p.inner_text("#it-ai-state"))
+    check("AI trên máy chủ thật đang tắt → nói rõ, không gửi văn bản đi", "AI đang tắt" in p.inner_text("#bi-state") and not spending_calls, p.inner_text("#bi-state"))
     p.keyboard.press("Escape")
 
     # 2. AI giả lập: cần mã → mở khoá → đề xuất → chọn → lưu
@@ -275,18 +277,18 @@ def ai_flow(browser, base, check, shots, out):
     p.route("**/ai/spending", on_spending)
     text = "trưa nay cơm 57k chia đôi với Phúc\ntối Phúc trả lẩu 600k cả phòng\nNam trả cà phê 90k\nTổng hôm nay: 747k"
     ev("() => { QL.dialogs.importText({ai: true}); }")
-    p.wait_for_function("() => /mã truy cập/.test((document.querySelector('#it-ai-state') || {}).textContent || '')")
-    p.fill("#it-text", text)
+    p.wait_for_function("() => /mã truy cập/.test((document.querySelector('#bi-state') || {}).textContent || '')")
+    p.fill("#bi-text", text)
     p.click("dialog [data-ai]")
-    p.wait_for_selector("#it-code")
-    check("AI cần mã: hiện ô nhập mã ngay trong hộp", p.locator("#it-code").count() == 1)
-    p.fill("#it-code", "sai")
-    p.press("#it-code", "Enter")
-    p.wait_for_function("() => /không đúng/.test(document.querySelector('#it-ai-state').textContent)")
+    p.wait_for_selector("#bi-code")
+    check("AI cần mã: hiện ô nhập mã ngay trong hộp", p.locator("#bi-code").count() == 1)
+    p.fill("#bi-code", "sai")
+    p.press("#bi-code", "Enter")
+    p.wait_for_function("() => /không đúng/.test(document.querySelector('#bi-state').textContent)")
     check("mã sai → báo lỗi, chưa gửi văn bản", not spending_calls)
-    p.fill("#it-code", "ma-dung")
-    p.press("#it-code", "Enter")
-    p.wait_for_selector("#it-out table")
+    p.fill("#bi-code", "ma-dung")
+    p.press("#bi-code", "Enter")
+    p.wait_for_selector("#bi-out .bi-row")
     body = seen.get("body") or {}
     check("mở khoá xong tự gửi lại; header X-AI-Session mang token vừa cấp", (seen.get("headers") or {}).get("x-ai-session") == "tok-123")
     check("trang chỉ gửi văn bản + TÊN/id (không số dư, không giao dịch cũ)",
@@ -295,13 +297,13 @@ def ai_flow(browser, base, check, shots, out):
           and {x["id"] for x in body["people"]} == {"p_x", "p_l"}, json.dumps(body, ensure_ascii=False)[:300])
     key = ev("() => localStorage.getItem('ai.phien@' + new URL('/api/v1', location.href).href)") or ""
     check("token AI cất đúng khoá của ai-khach.js (dùng chung với trang khác)", "tok-123" in key, key)
-    table = p.inner_text("#it-out")
+    table = p.inner_text("#bi-out") + " " + p.inner_text("#bi-sum")
     check("bảng xem trước: 3 khoản + dòng bỏ qua, người mới, cờ 'nên kiểm lại'",
-          "Bỏ qua — Dòng tổng" in table and "Sẽ thêm người mới: Nam" in table and "nên kiểm lại" in table and "nhóm Phòng trọ" in table and p.inner_text("dialog [data-do]") == "Nhập 3 khoản",
+          "Bỏ qua — Dòng tổng" in table and "sẽ thêm người mới: Nam" in table and "nên kiểm lại" in table and "nhóm Phòng trọ" in table and p.inner_text("dialog [data-do]") == "Nhập 3 khoản",
           table.replace("\n", " | ")[:400])
     snap(t, shots, out, "34-nhap-ai")
     p.uncheck('dialog [data-i="2"]')
-    check("bỏ chọn khoản có người mới → không tạo người đó nữa", p.inner_text("#it-new") == "" and p.inner_text("dialog [data-do]") == "Nhập 2 khoản")
+    check("bỏ chọn khoản có người mới → không tạo người đó nữa", "người mới" not in p.inner_text("#bi-sum") and p.inner_text("dialog [data-do]") == "Nhập 2 khoản")
     p.click("dialog [data-do]")
     p.wait_for_selector("dialog", state="detached")
     doc = t.docs()
@@ -314,9 +316,9 @@ def ai_flow(browser, base, check, shots, out):
     check("hoàn tác một bước → bỏ cả 2 khoản", len(t.docs()["transactions"]) == 0)
 
     ev("() => { QL.dialogs.importText({ai: true}); }")
-    p.fill("#it-text", text)
+    p.fill("#bi-text", text)
     p.click("dialog [data-ai]")
-    p.wait_for_selector("#it-out table")
+    p.wait_for_selector("#bi-out .bi-row")
     p.click("dialog [data-do]")
     p.wait_for_selector("dialog", state="detached")
     doc = t.docs()

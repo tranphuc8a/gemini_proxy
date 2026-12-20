@@ -142,10 +142,11 @@
     }).join("");
 
     return head + banners(c) +
-      '<div class="grid g3">' +
+      '<div class="grid g3 stats">' +
       stat("Chi tháng này", "−" + fmt(sum.expense), "chi", cmp ? deltaPill(cmp.expenseDelta, cmp.expensePct, true) : "") +
       stat("Thu tháng này", "+" + fmt(sum.income), "thu", cmp ? deltaPill(cmp.incomeDelta, cmp.incomePct, false) : "") +
       stat("Còn lại", (sum.net < 0 ? "−" : "") + fmt(Math.abs(sum.net)), sum.net < 0 ? "chi" : "thu", "Trung bình chi " + fmt(sum.avgPerDay) + "/ngày") + "</div>" +
+      (function () { var card = smartCard(c, QL.insights.analyze(doc, per, c.today), 3); return card ? '<div class="mt">' + card + "</div>" : ""; })() +
       '<div class="grid g2w mt"><div class="card chart"><h3>Chi theo ngày</h3>' + QL.charts.bars(days, { format: M.compact, label: "Chi theo ngày trong " + per.label, maxLabels: 10 }) + "</div>" +
       '<div class="card"><div class="row between"><h3>Chi theo danh mục</h3><a href="#/bao-cao" class="small">Xem báo cáo</a></div><div class="stack mt-s">' + cats + "</div></div></div>" +
       '<div class="grid g2 mt">' +
@@ -202,26 +203,73 @@
 
   function transactions(c) {
     var ui = c.ui, per = D.period(ui.txPeriod.kind, ui.txPeriod.anchor), n = filterCount(ui.filters);
-    return '<div class="view-head"><h2>Giao dịch</h2><div class="row wrap no-print"><button type="button" class="btn" data-act="import-ai">✨ Nhập bằng AI</button><button type="button" class="btn primary" data-act="tx-new">＋ Thêm</button></div></div>' + banners(c) +
+    return '<div class="view-head"><h2>Giao dịch</h2><div class="row wrap no-print"><button type="button" class="btn" data-act="import-ai">✨ Nhập hàng loạt</button><button type="button" class="btn primary" data-act="tx-new">＋ Thêm</button></div></div>' + banners(c) +
       '<div class="stack">' + periodBar(ui.txPeriod.kind, per, "txPeriod") +
       '<div class="row"><label class="sr" for="tx-q">Tìm giao dịch</label><input type="search" id="tx-q" data-on="search" placeholder="Tìm: ghi chú, danh mục, tài khoản, người, số tiền…" value="' + esc(ui.filters.q || "") + '" autocomplete="off">' +
       '<button type="button" class="btn" data-act="filter-toggle" aria-expanded="' + !!ui.showFilters + '">Lọc' + (n ? " (" + n + ")" : "") + "</button></div>" +
       (ui.showFilters ? filterPanel(c) : "") + '<div id="tx-results">' + txResults(c) + "</div></div>";
   }
 
+  /* ---------------------------------------------------- báo cáo thông minh */
+  /** Vòng điểm 0–100 (SVG), màu theo mức. */
+  function scoreRing(sc) {
+    if (sc.value === null) return "";
+    var r = 34, len = 2 * Math.PI * r, cls = sc.value >= 60 ? "thu" : (sc.value >= 40 ? "warnc" : "chi");
+    return '<div class="score"><svg viewBox="0 0 84 84" role="img" aria-label="Điểm sức khoẻ chi tiêu ' + sc.value + ' trên 100: ' + esc(sc.label) + '"><circle cx="42" cy="42" r="' + r + '" class="ring-bg"/>' +
+      '<circle cx="42" cy="42" r="' + r + '" class="ring ' + cls + '" stroke-dasharray="' + (len * sc.value / 100).toFixed(1) + " " + len.toFixed(1) + '" transform="rotate(-90 42 42)"/>' +
+      '<text x="42" y="47" text-anchor="middle" class="ring-n">' + sc.value + '</text></svg><div><div class="fld">Sức khoẻ chi tiêu</div><strong class="' + cls + '">' + esc(sc.label) + '</strong>' +
+      '<ul class="score-parts">' + sc.parts.map(function (p) { return '<li><span class="num">' + p.value + "/" + p.max + "</span> " + esc(p.label) + ' <span class="muted">— ' + esc(p.note) + "</span></li>"; }).join("") + "</ul></div></div>";
+  }
+  function insightItem(h, i) {
+    var act = "";
+    if (h.txId) act = '<button type="button" class="btn sm" data-act="tx-edit" data-id="' + esc(h.txId) + '">Xem</button>';
+    else if (h.act === "plans") act = '<a class="btn sm" href="#/ke-hoach">Kế hoạch</a>';
+    else if (h.act === "recurring") act = '<button type="button" class="btn sm" data-act="rec-from" data-i="' + i + '">＋ Định kỳ</button>';
+    else if (h.categoryId !== undefined) act = '<button type="button" class="btn sm" data-act="cat-drill" data-id="' + esc(h.categoryId) + '">Xem khoản</button>';
+    return '<li class="ins ' + h.kind + '"><span class="ins-ic" aria-hidden="true">' + esc(h.icon) + '</span><div class="mid"><strong>' + esc(h.title) + "</strong><p>" + esc(h.detail) + "</p></div>" + act + "</li>";
+  }
+  /** Khối "Điểm nổi bật": điểm + các nhận xét tự rút ra (insights.js). `limit` cho bản rút gọn ở Tổng quan. */
+  function smartCard(c, a, limit) {
+    var list = limit ? a.highlights.slice(0, limit) : a.highlights;
+    if (!list.length && a.score.value === null) return "";
+    return '<div class="card smart"><div class="row between wrap"><h3>✨ Điểm nổi bật</h3>' + (limit ? '<a href="#/bao-cao" class="small">Báo cáo đầy đủ</a>' : '<span class="small muted">Tự tính trên máy, không cần mạng</span>') + "</div>" +
+      '<div class="smart-grid">' + (limit ? "" : scoreRing(a.score)) + (list.length ? '<ul class="ins-list">' + list.map(insightItem).join("") + "</ul>" : '<p class="muted">Chưa có gì đáng chú ý trong kỳ này.</p>') + "</div></div>";
+  }
+  /** Khối AI: nút viết nhận xét, ô hỏi, kết quả (chỉ là chữ — số liệu chuẩn vẫn là các bảng của trang). */
+  function aiReportCard(c, per) {
+    var st = c.ui.aiRep || {}, mine = st.key === per.label, body = "";
+    if (mine && st.busy) body = '<p class="muted" role="status">✨ Đang viết nhận xét…</p>';
+    else if (mine && st.error) body = '<p class="hint err" role="alert">' + esc(st.error) + "</p>";
+    else if (mine && st.data) {
+      var r = st.data;
+      body = '<div class="ai-out">' + (st.q && r.answer ? '<div class="ai-ans"><p class="small muted">Bạn hỏi: ' + esc(st.q) + "</p><p>" + esc(r.answer) + "</p></div>" : "") +
+        (r.headline ? '<p class="ai-head">' + esc(r.headline) + "</p>" : "") + (r.summary ? "<p>" + esc(r.summary) + "</p>" : "") +
+        (r.insights.length ? '<ul class="ins-list">' + r.insights.map(function (x) { return '<li class="ins ' + esc(x.kind) + '"><span class="ins-ic" aria-hidden="true">' + ({ good: "✅", warn: "⚠️", info: "💡" }[x.kind] || "💡") + '</span><div class="mid"><strong>' + esc(x.title) + "</strong><p>" + esc(x.detail) + "</p></div></li>"; }).join("") + "</ul>" : "") +
+        (r.actions.length ? '<div><div class="fld">Nên làm kỳ tới</div><ul class="ai-acts">' + r.actions.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>" : "") +
+        '<p class="hint">AI viết từ số liệu tổng hợp của kỳ này và có thể diễn đạt sai — con số chính xác là các bảng trên trang.</p></div>';
+    }
+    return '<div class="card ai-card no-print"><div class="row between wrap"><h3>✨ Nhận xét của AI</h3><button type="button" class="btn sm primary" data-act="ai-report"' + (mine && st.busy ? " disabled" : "") + ">" + (mine && st.data ? "Viết lại" : "AI viết nhận xét") + "</button></div>" +
+      '<form class="row gap-s" data-form="ai-ask"><label class="sr" for="ai-q">Hỏi AI về chi tiêu kỳ này</label><input type="text" id="ai-q" maxlength="400" autocomplete="off" placeholder="Hỏi về kỳ này: vd tôi nên cắt giảm khoản nào?" value="' + esc(mine && st.q ? st.q : "") + '"><button type="submit" class="btn"' + (mine && st.busy ? " disabled" : "") + ">Hỏi</button></form>" +
+      body + '<p class="hint">Chỉ gửi SỐ LIỆU TỔNG HỢP của kỳ (tên danh mục, số tiền, ghi chú của vài khoản lớn nhất) tới Gemini qua máy chủ — không gửi số dư tài khoản hay toàn bộ giao dịch.</p></div>';
+  }
+
   /* ------------------------------------------------------------- 3. Báo cáo */
   function reports(c) {
     var ui = c.ui, doc = c.doc, per = D.period(ui.repPeriod.kind, ui.repPeriod.anchor);
-    var sum = L.periodSummary(doc, per, c.today), cmp = L.compareWithPrevious(doc, per, c.today);
+    var smart = QL.insights.analyze(doc, per, c.today);
+    var sum = smart.summary, cmp = smart.cmp;
     var head = '<div class="view-head"><h2>Báo cáo</h2><div class="row no-print"><button type="button" class="btn" data-act="report-copy">Sao chép tóm tắt</button><button type="button" class="btn" data-act="print">In / PDF</button></div></div>';
     var bar = periodBar(ui.repPeriod.kind, per, "repPeriod");
     if (!doc.transactions.length) return head + bar + '<div class="card mt">' + empty("📊", "Chưa có dữ liệu để báo cáo", "Thêm vài giao dịch rồi quay lại đây.", '<button type="button" class="btn primary" data-act="tx-new">＋ Thêm giao dịch</button>') + "</div>";
 
     var slices = sum.categories.map(function (r) { var cat = catOf(c, r.categoryId); return { label: cat.name, value: r.amount, color: cat.color }; });
+    var usual = smart.baseline ? smart.baseline.byCategory : null;
     var catRows = sum.categories.map(function (r) {
-      var cat = catOf(c, r.categoryId);
-      return "<tr><td><span class=\"dot\" style=\"background:" + esc(cat.color) + '"></span>' + esc(cat.icon) + " " + esc(cat.name) + '</td><td class="r num">' + fmt(r.amount) + '</td><td class="r num">' + String(r.pct).replace(".", ",") + "%</td></tr>";
+      var cat = catOf(c, r.categoryId), was = usual ? (usual[r.categoryId] || 0) : null, dl = was === null ? "" : (was ? Math.round((r.amount - was) * 100 / was) : null);
+      var vs = was === null ? "" : '<td class="r num small ' + (dl === null || dl > 10 ? "chi" : (dl < -10 ? "thu" : "muted")) + '">' + (dl === null ? "mới" : (dl > 0 ? "▲" : (dl < 0 ? "▼" : "")) + Math.abs(dl) + "%") + "</td>";
+      return '<tr><td><button type="button" class="link" data-act="cat-drill" data-id="' + esc(r.categoryId) + '"><span class="dot" style="background:' + esc(cat.color) + '"></span>' + esc(cat.icon) + " " + esc(cat.name) + '</button></td><td class="r num">' + fmt(r.amount) + '</td><td class="r num">' + String(r.pct).replace(".", ",") + "%</td>" + vs + "</tr>";
     }).join("");
+    var mer = smart.merchants.map(function (m) { return "<tr><td>" + esc(m.note) + ' <span class="muted small">× ' + m.count + '</span></td><td class="r num chi">−' + fmt(m.amount) + "</td></tr>"; }).join("");
 
     // Cột theo ngày (tuần/tháng) hoặc theo tháng (năm/tất cả).
     var timeline, timelineTitle;
@@ -246,18 +294,19 @@
 
     return head + '<div class="stack">' + bar + banners(c) +
       '<div class="grid g4">' + stat("Chi", "−" + fmt(sum.expense), "chi", cmp ? deltaPill(cmp.expenseDelta, cmp.expensePct, true) : "") + stat("Thu", "+" + fmt(sum.income), "thu", cmp ? deltaPill(cmp.incomeDelta, cmp.incomePct, false) : "") +
-      stat("Chênh lệch", (sum.net < 0 ? "−" : "") + fmt(Math.abs(sum.net)), sum.net < 0 ? "chi" : "thu") + stat("Chi trung bình/ngày", fmt(sum.avgPerDay), "", sum.days + " ngày tính") + "</div>" +
-      '<div class="card"><h3>Chi theo danh mục</h3>' + (sum.expense ? '<div class="donut-wrap"><div class="chart">' + QL.charts.donut(slices, { format: fmt, label: "Chi theo danh mục", center: fmt(sum.expense) }) + '</div><div class="scroll-x"><table class="tbl"><thead><tr><th>Danh mục</th><th class="r">Số tiền</th><th class="r">%</th></tr></thead><tbody>' + catRows + "</tbody></table></div></div>" : '<p class="muted">Kỳ này chưa có khoản chi.</p>') + "</div>" +
+      stat("Chênh lệch", (sum.net < 0 ? "−" : "") + fmt(Math.abs(sum.net)), sum.net < 0 ? "chi" : "thu") + stat("Chi trung bình/ngày", fmt(sum.avgPerDay), "", smart.forecast ? "dự báo cuối kỳ " + fmt(smart.forecast.expense) : sum.days + " ngày tính") + "</div>" +
+      smartCard(c, smart) + aiReportCard(c, per) +
+      '<div class="card"><h3>Chi theo danh mục</h3>' + (sum.expense ? '<div class="donut-wrap"><div class="chart">' + QL.charts.donut(slices, { format: fmt, label: "Chi theo danh mục", center: fmt(sum.expense) }) + '</div><div class="scroll-x"><table class="tbl"><thead><tr><th>Danh mục</th><th class="r">Số tiền</th><th class="r">%</th>' + (usual ? '<th class="r" title="So với trung bình ' + smart.baseline.periods + ' kỳ trước">So thường lệ</th>' : "") + "</tr></thead><tbody>" + catRows + "</tbody></table></div></div>" : '<p class="muted">Kỳ này chưa có khoản chi.</p>') + "</div>" +
       '<div class="grid g2"><div class="card chart"><h3>' + timelineTitle + "</h3>" + timeline + '</div><div class="card chart"><h3>Chi theo thứ trong tuần</h3>' + QL.charts.bars(wd, { format: M.compact, label: "Chi theo thứ trong tuần" }) +
       '<table class="tbl mt-s"><thead><tr><th>Nhóm</th><th class="r">Tổng</th><th class="r">TB/ngày</th></tr></thead><tbody><tr><td>T2 – T6</td><td class="r num">' + fmt(g.weekdays) + '</td><td class="r num">' + avg(g.weekdays, gd.weekdays) + "</td></tr><tr><td>Thứ Bảy</td><td class=\"r num\">" + fmt(g.saturday) + '</td><td class="r num">' + avg(g.saturday, gd.saturday) + "</td></tr><tr><td>Chủ nhật</td><td class=\"r num\">" + fmt(g.sunday) + '</td><td class="r num">' + avg(g.sunday, gd.sunday) + "</td></tr></tbody></table></div></div>" +
       '<div class="card chart"><h3>Thu – chi 12 tháng gần nhất</h3>' + QL.charts.bars(trend.map(function (m) { return { label: m.key.slice(5), values: [m.expense, m.income], tip: "Tháng " + m.key.slice(5) + "/" + m.key.slice(0, 4) + " — chi " + fmt(m.expense) + ", thu " + fmt(m.income) }; }), { format: M.compact, series: [{ cls: "b-a" }, { cls: "b-b" }], label: "Thu và chi 12 tháng" }) +
       '<p class="small muted"><span class="dot" style="background:var(--chi)"></span>Chi <span class="dot" style="background:var(--thu);margin-left:12px"></span>Thu</p></div>' +
-      '<div class="grid g2">' + (top ? '<div class="card"><h3>Khoản chi lớn nhất</h3><div class="list" style="border:0">' + top + "</div></div>" : "") + (inc ? '<div class="card"><h3>Thu theo danh mục</h3><table class="tbl"><tbody>' + inc + "</tbody></table></div>" : "") + "</div></div>";
+      '<div class="grid g2">' + (top ? '<div class="card"><h3>Khoản chi lớn nhất</h3><div class="list" style="border:0">' + top + "</div></div>" : "") + (inc ? '<div class="card"><h3>Thu theo danh mục</h3><table class="tbl"><tbody>' + inc + "</tbody></table></div>" : "") +
+      (mer ? '<div class="card"><h3>Chi nhiều nhất theo ghi chú</h3><table class="tbl"><tbody>' + mer + "</tbody></table></div>" : "") + "</div></div>";
   }
 
   function reportText(c) {
-    var per = D.period(c.ui.repPeriod.kind, c.ui.repPeriod.anchor), s = L.periodSummary(c.doc, per, c.today), lines = ["Báo cáo " + per.label,
-      "Chi: " + fmt(s.expense) + " · Thu: " + fmt(s.income) + " · Chênh lệch: " + (s.net < 0 ? "−" : "") + fmt(Math.abs(s.net)), "Chi trung bình/ngày: " + fmt(s.avgPerDay), "", "Theo danh mục:"];
+    var per = D.period(c.ui.repPeriod.kind, c.ui.repPeriod.anchor), a = QL.insights.analyze(c.doc, per, c.today), s = a.summary, lines = QL.insights.toText(a, per).concat(["", "Theo danh mục:"]);
     s.categories.forEach(function (r) { lines.push("· " + catOf(c, r.categoryId).name + ": " + fmt(r.amount) + " (" + String(r.pct).replace(".", ",") + "%)"); });
     return lines.join("\n");
   }
@@ -400,13 +449,43 @@
       modeCard("mongo", "🍃 Máy chủ · MongoDB", "Như trên nhưng lưu trong MongoDB. Có thể sao chép sổ hiện tại sang kho này bằng “Tạo không gian mới”.", srvBtn("mongo", "MongoDB")) + "</div>" +
       QL.ui.field("Địa chỉ máy chủ (chỉ cần khi mở file trực tiếp)", '<input type="url" id="api-base" data-on="apibase" value="' + esc(c.apiBase) + '" placeholder="vd http://localhost:6789/api/v1 — để trống nếu mở từ chính máy chủ">', "Khoá truy cập được lưu trong trình duyệt này để tự đồng bộ. Đừng dùng chế độ máy chủ trên máy lạ.") + "</section>" + installSection(c.pwa) +
       '<section class="stack mt"><h3>Dữ liệu</h3><div class="row wrap">' +
-      '<button type="button" class="btn" data-act="backup-json">⬇ Sao lưu JSON</button><button type="button" class="btn" data-act="restore-json">⬆ Khôi phục JSON</button><button type="button" class="btn" data-act="export-csv">⬇ Xuất CSV</button><button type="button" class="btn" data-act="import-csv">⬆ Nhập CSV</button><button type="button" class="btn" data-act="import-text">📋 Nhập từ văn bản / ✨ AI</button>' +
-      (c.canUndoReplace ? '<button type="button" class="btn" data-act="undo-replace">↩ Hoàn tác lần thay thế gần nhất</button>' : "") + '<button type="button" class="btn" data-act="sample">Dữ liệu mẫu</button><button type="button" class="btn danger" data-act="wipe">Xoá toàn bộ dữ liệu</button></div></section>' +
-      '<section class="stack mt"><h3>Giao diện & nhập liệu</h3><div class="grid g2"><div>' + QL.ui.field("Chủ đề", seg("theme", [{ id: "system", label: "Theo máy" }, { id: "light", label: "Sáng" }, { id: "dark", label: "Tối" }], doc.settings.theme)) + "</div>" +
+      '<button type="button" class="btn" data-act="backup-json">⬇ Sao lưu JSON</button><button type="button" class="btn" data-act="restore-json">⬆ Khôi phục JSON</button><button type="button" class="btn" data-act="export-csv">⬇ Xuất CSV</button><button type="button" class="btn" data-act="import-csv">⬆ Nhập CSV</button><button type="button" class="btn" data-act="import-text">📋 Nhập hàng loạt / ✨ AI</button>' +
+      (c.canUndoReplace ? '<button type="button" class="btn" data-act="undo-replace">↩ Hoàn tác lần thay thế gần nhất</button>' : "") + '<button type="button" class="btn" data-act="sample">Dữ liệu mẫu</button>' + (doc.transactions.some(function (t) { return t.id.indexOf("s_") === 0 || (t.tags || []).indexOf("mau") !== -1; }) ? '<button type="button" class="btn" data-act="sample-remove">Xoá dữ liệu mẫu</button>' : "") + '<button type="button" class="btn danger" data-act="wipe">Xoá toàn bộ dữ liệu</button></div></section>' +
+      lookSection(doc.settings) +
+      '<section class="stack mt"><h3>Nhập liệu</h3><div class="grid g2">' +
       '<label class="chk"><input type="checkbox" data-on="smallk"' + (doc.settings.smallAsThousand ? " checked" : "") + "> Số nhỏ hơn 1.000 hiểu là nghìn (gõ 57 = 57.000 ₫)</label>" +
       QL.ui.field("Tài khoản mặc định khi nhập", '<select data-on="defacc">' + QL.ui.options(doc.accounts.filter(function (a) { return !a.archived && a.kind !== "savings"; }).map(function (a) { return { id: a.id, label: a.name }; }), doc.settings.defaultAccountId) + "</select>") + "</div></section>" +
       '<section class="stack mt"><div class="row between wrap"><h3>Danh mục</h3><button type="button" class="btn sm" data-act="cat-new">＋ Danh mục</button></div><p class="small muted">Chi</p><div class="chips">' + cats("expense") + '</div><p class="small muted">Thu</p><div class="chips">' + cats("income") + "</div></section>" +
       '<section class="stack mt"><h3>Phím tắt</h3><p class="muted small"><kbd>N</kbd> thêm giao dịch · <kbd>/</kbd> nhập nhanh / tìm · <kbd>?</kbd> trợ giúp · <kbd>G</kbd> rồi <kbd>T</kbd> tổng quan, <kbd>D</kbd> giao dịch, <kbd>B</kbd> báo cáo · <kbd>Esc</kbd> đóng hộp thoại.</p></section>';
+  }
+
+  /* ---------------------------------------------------- Cài đặt · Giao diện */
+  /** Ô xem trước một skin: mang data-skin/data-mode nên lấy đúng token của skin đó (themes.css), không cần chép màu sang JS. */
+  function skinPreview(id, mode) {
+    return '<span class="pv" data-skin="' + esc(id) + '" data-mode="' + mode + '" aria-hidden="true"><span class="pv-top"><i></i><b></b></span>' +
+      '<span class="pv-card"><span class="pv-l"></span><span class="pv-n"><em class="chi">−57k</em><em class="thu">+14tr</em></span><span class="pv-bar"><i></i></span></span><span class="pv-btn">Aa</span></span>';
+  }
+  function lookSection(st) {
+    var T = QL.theme, r = T.resolve(st, document.documentElement.getAttribute("data-mode") === "dark" && st.theme === "system"), look = r.look, groups = [], by = {};
+    T.SKINS.forEach(function (s) { if (!by[s.group]) { by[s.group] = []; groups.push(s.group); } by[s.group].push(s); });
+    var gallery = groups.map(function (g) {
+      return '<p class="small muted">' + esc(g) + '</p><div class="skins">' + by[g].map(function (s) {
+        var mode = s.modes && s.modes.indexOf(r.mode) === -1 ? s.modes[0] : r.mode;
+        return '<button type="button" class="skin" data-act="skin" data-id="' + s.id + '" aria-pressed="' + (s.id === look.skin) + '" title="' + esc(s.note) + '">' + skinPreview(s.id, mode) +
+          '<span class="skin-nm">' + esc(s.name) + (s.modes ? ' <span class="badge">chỉ ' + (s.modes[0] === "dark" ? "tối" : "sáng") + "</span>" : "") + '</span><span class="skin-note">' + esc(s.note) + "</span></button>";
+      }).join("") + "</div>";
+    }).join("");
+    var cur = T.find(look.skin);
+    var glass = cur.glass ? '<div class="grid g2"><div><label class="fld" for="look-glass">Độ trong suốt <span class="muted num" data-out="glass">' + look.glass + '%</span></label><input type="range" id="look-glass" data-on="glass" min="0" max="85" step="1" value="' + look.glass + '">' +
+      '<p class="hint">0% = đặc hoàn toàn (dễ đọc nhất). Chữ luôn nằm trên lớp nền đủ đậm.</p></div>' +
+      '<div><label class="fld" for="look-blur">Độ nhoè nền <span class="muted num" data-out="blur">' + look.blur + ' px</span></label><input type="range" id="look-blur" data-on="blur" min="0" max="40" step="1" value="' + look.blur + '">' +
+      '<p class="hint">Máy yếu thấy giật thì giảm độ nhoè về 0.</p></div></div>' : "";
+    return '<section class="stack mt" id="look"><h3>Giao diện</h3>' +
+      '<div class="row wrap"><div><div class="fld" id="look-mode">Chế độ</div><div class="mt-s">' + seg("theme", [{ id: "system", label: "Theo máy" }, { id: "light", label: "☀ Sáng" }, { id: "dark", label: "☾ Tối" }], look.theme) + "</div></div>" +
+      '<div><div class="fld">Mật độ</div><div class="mt-s">' + seg("density", [{ id: "comfortable", label: "Thoáng" }, { id: "compact", label: "Gọn" }], look.density) + "</div></div>" +
+      '<div><label class="fld" for="look-accent">Màu nhấn</label><div class="row gap-s mt-s"><input type="color" id="look-accent" data-on="accent" value="' + esc(look.accent || "#2459d8") + '" class="swatch">' +
+      (look.accent ? '<button type="button" class="btn sm" data-act="accent-reset">Theo skin</button>' : '<span class="small muted">theo skin</span>') + "</div></div></div>" +
+      glass + gallery + "</section>";
   }
 
   QL.views = {

@@ -113,7 +113,8 @@
     var freq = {};
     doc.transactions.slice(-300).forEach(function (t) { if (t.categoryId) freq[t.categoryId] = (freq[t.categoryId] || 0) + 1; });
     function catsFor(type) {
-      return doc.categories.filter(function (x) { return !x.archived && x.kind === (type === "income" ? "income" : "expense"); })
+      // Danh mục đã ẩn vẫn phải chọn được khi giao dịch đang sửa dùng nó (nếu không sẽ không lưu lại được).
+      return doc.categories.filter(function (x) { return (!x.archived || (editing && x.id === editing.categoryId)) && x.kind === (type === "income" ? "income" : "expense"); })
         .sort(function (a, b) { return (freq[b.id] || 0) - (freq[a.id] || 0) || a.order - b.order; });
     }
     var tmpl = L.quickTemplates(doc, 6);
@@ -126,7 +127,7 @@
       '<div data-show="expense income"><div class="fld" id="cat-lbl">Danh mục</div><div class="cat-grid mt-s" id="tx-cats" role="group" aria-labelledby="cat-lbl"></div></div>' +
       '<div class="grid g2"><div data-show="expense income transfer"><label class="fld" for="tx-acc" id="acc-lbl">Tài khoản</label><span class="in"><select id="tx-acc"></select></span></div>' +
       '<div data-show="transfer"><label class="fld" for="tx-to">Đến tài khoản</label><span class="in"><select id="tx-to"></select></span></div></div>' +
-      '<div><div class="fld">Ngày</div><div class="row wrap mt-s"><button type="button" class="chip" data-d="0">Hôm nay</button><button type="button" class="chip" data-d="-1">Hôm qua</button><input type="date" id="tx-date" style="width:auto;flex:1;min-width:150px" value="' + esc(T.date) + '"></div></div>' +
+      '<div><div class="fld">Ngày</div><div class="row wrap mt-s"><button type="button" class="chip" data-d="0">Hôm nay</button><button type="button" class="chip" data-d="-1">Hôm qua</button><input type="date" id="tx-date" aria-label="Ngày giao dịch" style="width:auto;flex:1;min-width:150px" value="' + esc(T.date) + '"></div></div>' +
       U.field("Ghi chú", '<input type="text" id="tx-note" list="tx-notes" maxlength="300" value="' + esc(T.note) + '" placeholder="vd Cơm mai dịch"><datalist id="tx-notes">' + Object.keys(notes).slice(-80).map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>", "", "tx-note") +
       U.field("Thẻ (tuỳ chọn)", '<input type="text" id="tx-tags" value="' + esc(T.tags) + '" placeholder="vd #dulich #quatang">', "", "tx-tags") +
       '<div data-show="expense" id="tx-split-wrap"><label class="chk"><input type="checkbox" id="tx-shared"> Chi chung — chia tiền với người khác</label><div id="tx-split" class="stack mt-s" hidden></div></div>' +
@@ -317,7 +318,7 @@
     });
     el.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.seg === "txType") { T.type = b.dataset.v; T.touched.type = true; T.categoryId = null; refresh(); }
+      if (b.dataset.seg === "txType") { if (T.type === b.dataset.v) return; T.type = b.dataset.v; T.touched.type = true; T.categoryId = null; refresh(); }
       else if (b.dataset.seg === "splitMode") {
         T.mode = b.dataset.v;
         if (T.mode === "exact") { var sl = shareList(); T.exact = {}; if (sl.shares) Object.keys(sl.shares).forEach(function (id) { T.exact[id] = amtText(sl.shares[id]); }); }
@@ -426,7 +427,7 @@
     var d = formDialog(cat ? "Sửa danh mục" : "Thêm danh mục",
       U.field("Tên", '<input type="text" name="name" maxlength="80" value="' + esc(cat ? cat.name : "") + '" required>') +
       (cat ? "" : U.field("Loại", '<select name="kind">' + U.options([{ id: "expense", label: "Chi" }, { id: "income", label: "Thu" }], "expense") + "</select>")) +
-      U.field("Biểu tượng", '<select name="icon">' + ICONS.map(function (i) { return '<option' + (cat && cat.icon === i ? " selected" : "") + ">" + i + "</option>"; }).join("") + "</select>") +
+      U.field("Biểu tượng", '<select name="icon">' + (cat && cat.icon && ICONS.indexOf(cat.icon) === -1 ? [cat.icon] : []).concat(ICONS).map(function (i) { return '<option' + (cat && cat.icon === i ? " selected" : "") + ">" + esc(i) + "</option>"; }).join("") + "</select>") +
       U.field("Màu", '<input type="color" name="color" value="' + esc(cat && /^#[0-9a-f]{6}$/i.test(cat.color) ? cat.color : "#5b9bd5") + '" style="height:44px;padding:4px">') +
       (cat ? '<label class="chk"><input type="checkbox" name="arch"' + (cat.archived ? " checked" : "") + '> Ẩn (không hiện khi chọn, giao dịch cũ vẫn giữ)</label>' + (used ? '<p class="hint">Có giao dịch đang dùng danh mục này nên chỉ ẩn được.</p>' : '<button type="button" class="btn danger" data-del>Xoá danh mục</button>') : ""),
       "Lưu", function (fd) {
@@ -548,7 +549,7 @@
     form.addEventListener("input", upd); upd();
     d.el.querySelector("[data-copy]").addEventListener("click", function () {
       var t = "Hoá đơn trọ: điện " + last.usage + " số = " + fmt(last.electricity) + ", cố định " + fmt(last.fixedTotal) + ", tổng " + fmt(last.total) + ", mỗi người " + last.shares.map(fmt).join(" / ");
-      U.copyText(t).then(function () { U.toast("Đã sao chép"); });
+      U.copyText(t).then(function (ok) { U.toast(ok === false ? "Không sao chép được — hãy chọn và sao chép tay" : "Đã sao chép"); });
     });
     d.el.querySelector("[data-record]").addEventListener("click", function () {
       if (!last || !last.total) { U.toast("Chưa có số tiền để ghi"); return; }
@@ -581,20 +582,21 @@
     if (del) del.addEventListener("click", function () { d.close(); app.apply(function (dd) { return Mo.remove(dd, "budgets", b.id); }, "Đã xoá hạn mức", function (dd) { return Mo.upsert(dd, "budgets", b); }); });
   }
 
-  function openRecurringDialog(id) {
-    var app = A(), c = app.ctx(), doc = c.doc, r = id ? QL.model.find(doc.recurring, id) : null;
-    var cats = doc.categories.filter(function (x) { return !x.archived; }).map(function (x) { return { id: x.id, label: x.icon + " " + x.name + (x.kind === "income" ? " (thu)" : "") }; });
+  function openRecurringDialog(id, draft) {
+    // `draft`: điền sẵn từ gợi ý "khoản lặp hằng tháng" của báo cáo thông minh (vẫn là THÊM mới, chưa lưu gì).
+    var app = A(), c = app.ctx(), doc = c.doc, r = id ? QL.model.find(doc.recurring, id) : null, pre = r || draft || null;
+    var cats = doc.categories.filter(function (x) { return !x.archived || (pre && x.id === pre.categoryId); }).map(function (x) { return { id: x.id, label: x.icon + " " + x.name + (x.kind === "income" ? " (thu)" : "") }; });
     var wk = D.WD.map(function (l, i) { return { id: String(i), label: D.WD_LONG[i] }; });
     var d = formDialog(r ? "Sửa khoản định kỳ" : "Thêm khoản định kỳ",
-      U.field("Tên", '<input type="text" name="name" maxlength="80" value="' + esc(r ? r.name : "") + '" placeholder="vd Vé xe bus tháng" required>') +
-      U.seg("rtype", [{ id: "expense", label: "Chi" }, { id: "income", label: "Thu" }], r ? r.type : "expense", "full") +
-      U.field("Số tiền", '<input type="text" inputmode="decimal" name="amount" value="' + esc(r ? amtText(r.amount) : "") + '" placeholder="vd 280k" required>') +
-      U.field("Danh mục", '<select name="cat">' + U.options(cats, r ? r.categoryId : "c_transport") + "</select>") +
-      U.field("Tài khoản", '<select name="acc">' + accountOptions(doc, r ? r.accountId : doc.settings.defaultAccountId) + "</select>") +
-      U.seg("rfreq", [{ id: "monthly", label: "Hằng tháng" }, { id: "weekly", label: "Hằng tuần" }], r ? r.frequency : "monthly", "full") +
-      '<div class="grid g2"><div id="r-day-m">' + U.field("Ngày trong tháng", '<input type="number" name="day" min="1" max="31" value="' + (r && r.frequency === "monthly" ? r.day : 28) + '">', "Tháng ngắn hơn thì lấy ngày cuối tháng.") + '</div><div id="r-day-w" hidden>' +
-      U.field("Thứ", '<select name="wday">' + U.options(wk, String(r && r.frequency === "weekly" ? r.day : 0)) + "</select>") + "</div>" + U.field("Bắt đầu từ", '<input type="date" name="start" value="' + esc(r ? r.startOn : c.today) + '">') + "</div>" +
-      U.field("Ghi chú khi tạo giao dịch", '<input type="text" name="note" maxlength="300" value="' + esc(r ? r.note : "") + '">') +
+      U.field("Tên", '<input type="text" name="name" maxlength="80" value="' + esc(pre ? pre.name : "") + '" placeholder="vd Vé xe bus tháng" required>') +
+      U.seg("rtype", [{ id: "expense", label: "Chi" }, { id: "income", label: "Thu" }], pre ? pre.type : "expense", "full") +
+      U.field("Số tiền", '<input type="text" inputmode="decimal" name="amount" value="' + esc(pre ? amtText(pre.amount) : "") + '" placeholder="vd 280k" required>') +
+      U.field("Danh mục", '<select name="cat">' + U.options(cats, pre ? pre.categoryId : "c_transport") + "</select>") +
+      U.field("Tài khoản", '<select name="acc">' + accountOptions(doc, pre ? pre.accountId : doc.settings.defaultAccountId) + "</select>") +
+      U.seg("rfreq", [{ id: "monthly", label: "Hằng tháng" }, { id: "weekly", label: "Hằng tuần" }], pre ? pre.frequency : "monthly", "full") +
+      '<div class="grid g2"><div id="r-day-m">' + U.field("Ngày trong tháng", '<input type="number" name="day" min="1" max="31" value="' + (pre && pre.frequency === "monthly" ? pre.day : 28) + '">', "Tháng ngắn hơn thì lấy ngày cuối tháng.") + '</div><div id="r-day-w" hidden>' +
+      U.field("Thứ", '<select name="wday">' + U.options(wk, String(pre && pre.frequency === "weekly" ? pre.day : 0)) + "</select>") + "</div>" + U.field("Bắt đầu từ", '<input type="date" name="start" value="' + esc(pre ? pre.startOn : c.today) + '">') + "</div>" +
+      U.field("Ghi chú khi tạo giao dịch", '<input type="text" name="note" maxlength="300" value="' + esc(pre ? pre.note : "") + '">') +
       '<label class="chk"><input type="checkbox" name="active"' + (!r || r.active ? " checked" : "") + '> Đang bật</label>' + (r ? '<button type="button" class="btn danger" data-del>Xoá</button>' : ""),
       "Lưu", function (fd) {
         var amount = moneyOf(fd, "amount", doc), name = (fd.get("name") || "").trim();
@@ -606,10 +608,10 @@
         if (!cat) return "Chọn danh mục";
         if ((cat.kind === "income") !== (type === "income")) return "Danh mục không khớp loại " + (type === "income" ? "thu" : "chi");
         var rec = { id: r ? r.id : Mo.uid("r"), name: name, type: type, amount: amount, categoryId: cat.id, accountId: fd.get("acc") || null, note: (fd.get("note") || "").trim(),
-          frequency: freq, day: freq === "weekly" ? day : Math.min(31, Math.max(1, day)), startOn: fd.get("start"), endOn: r ? r.endOn : null, lastDoneOn: r ? r.lastDoneOn : null, active: !!fd.get("active") };
+          frequency: freq, day: freq === "weekly" ? day : Math.min(31, Math.max(1, day)), startOn: fd.get("start"), endOn: pre ? pre.endOn : null, lastDoneOn: pre ? pre.lastDoneOn : null, active: !!fd.get("active") };
         app.apply(function (dd) { return Mo.upsert(dd, "recurring", rec); }, "Đã lưu");
       });
-    var state = { freq: r ? r.frequency : "monthly", type: r ? r.type : "expense" };
+    var state = { freq: pre ? pre.frequency : "monthly", type: pre ? pre.type : "expense" };
     function sync() {
       d.el.querySelector("#r-day-m").hidden = state.freq !== "monthly"; d.el.querySelector("#r-day-w").hidden = state.freq !== "weekly";
       d.el.querySelectorAll("[data-seg]").forEach(function (b) { b.setAttribute("aria-pressed", String(state[b.dataset.seg === "rtype" ? "type" : "freq"] === b.dataset.v)); });
@@ -626,136 +628,8 @@
   /* ===================================================================
      Nhập / xuất dữ liệu
      =================================================================== */
-  /**
-   * Nhập nhiều khoản từ văn bản. Hai cách đọc cho ra CÙNG một bảng xem trước:
-   *   Phân tích       — parser.parseLines, ngay trên máy, từng dòng kiểu "27/2: vé xe buýt: 280K";
-   *   ✨ AI           — POST /ai/spending (ai.js), đọc câu văn thường, parser.fromAi kiểm lại từng khoản.
-   * Không gì được lưu trước khi người dùng chọn và bấm Nhập; người mới AI nhắc tên chỉ được tạo lúc đó.
-   * o: {ai: true} — mở từ nút "✨ Nhập bằng AI".
-   */
-  function openImportTextDialog(o) {
-    o = o || {};
-    var app = A(), c = app.ctx(), MAX = QL.ai ? QL.ai.TEXT_CHARS : 6000;
-    var d = U.dialog("Nhập từ văn bản",
-      '<p class="muted small"><b>Phân tích</b> đọc từng dòng kiểu <code>27/2: vé xe buýt tháng 3: 280K</code> ngay trên máy, không cần mạng. ' +
-      '<b>✨ AI</b> đọc cả câu văn thường — vd <code>trưa nay cơm 57k chia đôi với Phúc, tối Lan trả lẩu 600k cả phòng</code> — rồi tách ra từng khoản.</p>' +
-      '<label class="sr" for="it-text">Văn bản</label><textarea id="it-text" rows="8" maxlength="' + MAX + '" placeholder="27/2: vé xe buýt tháng 3: 280K&#10;hôm qua cafe 45k, Phúc trả tiền điện 900k chia 3" spellcheck="false"></textarea>' +
-      '<div class="row wrap"><button type="button" class="btn" data-parse>Phân tích</button><button type="button" class="btn' + (o.ai ? " primary" : "") + '" data-ai>✨ Phân tích bằng AI</button></div>' +
-      '<div id="it-ai" class="stack gap-s"><p class="hint" id="it-ai-state" role="status" aria-live="polite"></p></div>' +
-      '<p class="hint">Với ✨ AI, văn bản này cùng TÊN danh mục, tài khoản, người và nhóm được gửi tới Gemini qua máy chủ; số dư và giao dịch cũ thì không. Mọi khoản AI tách ra đều hiện ở đây để bạn chọn trước khi lưu.</p>' +
-      '<div id="it-out" class="stack gap-s"></div>',
-      '<button type="button" class="btn" data-close>Đóng</button><button type="button" class="btn primary" data-do disabled>Nhập</button>', { wide: true, focus: "#it-text" });
-    var el = d.el, rows = [], fresh = [], busy = false;
-    var stateEl = el.querySelector("#it-ai-state"), aiBox = el.querySelector("#it-ai"), textEl = el.querySelector("#it-text");
 
-    function aiState(text, cls) { stateEl.className = "hint" + (cls ? " " + cls : ""); stateEl.textContent = text || ""; }
-    function nameOf(id) { var p = fresh.filter(function (x) { return x.id === id; })[0]; return id === c.me ? "bạn" : (p ? p.name : V.personName(c, id)); }
-    function groupName(id) { var g = QL.model.find(app.ctx().doc.groups || [], id); return g ? g.name : "(đã xoá)"; }
-
-    function rowHtml(r, i) {
-      if (r.status !== "ok") return "<tr><td></td><td>" + esc(r.line) + '</td><td><span class="muted">' + (r.status === "skip" ? "Bỏ qua — " : "Chưa hiểu — ") + esc(r.reason) + "</span></td></tr>";
-      var tx = r.tx, who = "";
-      if (tx.split) who = " · " + esc(nameOf(tx.split.paidBy)) + " trả, chia " + Object.keys(tx.split.shares).length + (tx.groupId ? " (nhóm " + esc(groupName(tx.groupId)) + ")" : "");
-      var what = esc(D.dm(tx.date)) + " · " + (tx.type === "income" ? "Thu " : "Chi ") + fmt(tx.amount) + " · " + esc(V.catOf(c, tx.categoryId).name) + (r.ai && tx.note ? " · " + esc(tx.note) : "") + who +
-        (r.dup ? ' <span class="badge warn">trùng</span>' : "") + (r.ai && r.confidence !== null && r.confidence < 0.6 ? ' <span class="badge warn">nên kiểm lại</span>' : "") +
-        (r.reason ? ' <span class="small muted">' + esc(r.reason) + "</span>" : "");
-      return '<tr><td><input type="checkbox" data-i="' + i + '"' + (r.on ? " checked" : "") + ' aria-label="Nhập dòng này"></td><td>' + esc(r.line) + "</td><td>" + what + "</td></tr>";
-    }
-    function render() {
-      var cur = app.ctx().doc;
-      rows.forEach(function (r) { if (r.status === "ok") { r.dup = L.findDuplicate(cur, r.tx) !== null; r.on = !r.dup; } });
-      el.querySelector("#it-out").innerHTML = rows.length ? '<p class="small" id="it-new"></p><div class="scroll-x"><table class="tbl"><thead><tr><th></th><th>Dòng</th><th>Nhận diện</th></tr></thead><tbody>' +
-        rows.map(rowHtml).join("") + "</tbody></table></div>" : '<p class="muted">Không có dòng nào.</p>';
-      upd();
-    }
-    function chosen() { return rows.filter(function (r) { return r.on && r.status === "ok"; }); }
-    function neededPeople(list) {
-      var need = {};
-      list.forEach(function (r) { (r.needs || []).forEach(function (id) { need[id] = true; }); });
-      return fresh.filter(function (p) { return need[p.id]; });
-    }
-    function upd() {
-      var on = chosen(), b = el.querySelector("[data-do]"), nw = el.querySelector("#it-new"), add = neededPeople(on);
-      b.disabled = !on.length || busy; b.textContent = "Nhập " + on.length + " khoản";
-      if (nw) nw.innerHTML = add.length ? "Sẽ thêm người mới: <b>" + esc(add.map(function (p) { return p.name; }).join(", ")) + "</b>" : "";
-    }
-    function setBusy(on) {
-      busy = on;
-      el.querySelector("[data-ai]").disabled = on; el.querySelector("[data-parse]").disabled = on;
-      el.querySelector("#it-out").setAttribute("aria-busy", String(on));
-      upd();
-    }
-
-    /* ---- ✨ AI ---- */
-    function codeForm() {
-      if (aiBox.querySelector("form")) { aiBox.querySelector("input").focus(); return; }
-      var f = document.createElement("form");
-      f.className = "row wrap gap-s";
-      f.innerHTML = '<label class="sr" for="it-code">Mã truy cập AI</label><input type="password" id="it-code" autocomplete="off" maxlength="200" placeholder="Mã truy cập AI" style="flex:1;min-width:180px"><button type="submit" class="btn">Mở khoá</button>';
-      f.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        QL.ai.unlock(f.querySelector("input").value).then(function () { f.remove(); runAi(); }, function (err) { aiState(err.message, "err"); f.querySelector("input").select(); });
-      });
-      aiBox.appendChild(f);
-      f.querySelector("input").focus();
-    }
-    function runAi() {
-      var text = textEl.value.trim();
-      if (!text) { aiState("Hãy dán hoặc gõ văn bản trước.", "err"); textEl.focus(); return; }
-      if (busy) return;
-      setBusy(true); aiState("Đang hỏi AI…");
-      QL.ai.status().then(function (s) {
-        var why = QL.ai.blocker(s);
-        if (why === "code") { aiState("Cần mã truy cập AI của máy chủ này.", "err"); codeForm(); return null; }
-        if (why) { aiState(why, "err"); return null; }
-        var cur = app.ctx();
-        return QL.ai.parse(text, cur.doc, cur.today).then(function (res) {
-          var out = QL.parser.fromAi(res, app.ctx().doc, cur.today), n = out.rows.filter(function (r) { return r.status === "ok"; }).length;
-          rows = out.rows; fresh = out.people;
-          aiState(n ? "AI tách được " + n + " khoản — xem lại, bỏ chọn khoản sai rồi bấm Nhập." : "AI không thấy khoản thu/chi nào trong văn bản.", n ? "ok" : "");
-          render();
-        });
-      }).catch(function (err) {
-        if (err.code === "ai_code_required" || err.code === "ai_code_invalid") { aiState("Mã truy cập AI không còn dùng được — nhập lại.", "err"); codeForm(); return; }
-        aiState(err.message || "Không gọi được AI", "err");
-      }).then(function () { setBusy(false); });
-    }
-
-    el.querySelector("[data-parse]").addEventListener("click", function () {
-      var cur = app.ctx();
-      rows = QL.parser.parseLines(textEl.value, { today: cur.today, doc: cur.doc }); fresh = [];
-      render();
-    });
-    el.querySelector("[data-ai]").addEventListener("click", runAi);
-    el.addEventListener("change", function (e) { var i = e.target.dataset && e.target.dataset.i; if (i !== undefined) { rows[+i].on = e.target.checked; upd(); } });
-    el.querySelector("[data-do]").addEventListener("click", function () {
-      var list = chosen(); if (!list.length) return;
-      var people = neededPeople(list), txs = list.map(function (r) { return Object.assign({ id: Mo.uid("t") }, r.tx); });
-      // Sổ có thể đã đổi trong lúc xem (đồng bộ, hộp khác): kiểm lại trên sổ hiện tại trước khi ghi.
-      var check = people.reduce(function (x, p) { return Mo.upsert(x, "people", { id: p.id, name: p.name, archived: false }); }, app.ctx().doc);
-      for (var k = 0; k < txs.length; k++) { var errs = Mo.validateTx(txs[k], check); if (errs.length) { U.toast("Dòng “" + list[k].line.slice(0, 40) + "”: " + errs[0], { ms: 6000 }); return; } }
-      app.apply(function (dd) {
-        var x = dd;
-        people.forEach(function (p) { if (!QL.model.find(x.people, p.id)) x = Mo.upsert(x, "people", { id: p.id, name: p.name, archived: false }); });
-        txs.forEach(function (t) { x = Mo.upsert(x, "transactions", t); });
-        return x;
-      }, "Đã nhập " + txs.length + " khoản" + (people.length ? " · thêm " + people.length + " người" : ""), function (dd) {
-        var x = dd;
-        txs.forEach(function (t) { x = Mo.remove(x, "transactions", t.id); });
-        people.forEach(function (p) { x = Mo.remove(x, "people", p.id); });
-        return x;
-      });
-      d.close(true);
-    });
-
-    if (QL.ai && QL.ai.hasServer()) {
-      QL.ai.status(true).then(function (s) {
-        var why = QL.ai.blocker(s);
-        aiState(!why ? "✨ AI sẵn sàng." : why === "code" ? "✨ AI cần mã truy cập của máy chủ (nhập khi bấm nút)." : why, why && why !== "code" ? "err" : "");
-      }, function (err) { aiState(err.message, "err"); });
-    } else aiState("✨ AI cần máy chủ — đang mở file trực tiếp. Điền “Địa chỉ máy chủ” ở Cài đặt để dùng.");
-    return d;
-  }
+  /* "Nhập từ văn bản" (một dòng / AI) nay là hộp "Nhập hàng loạt" ở batch.js — nó tự gắn vào QL.dialogs.importText. */
 
   function openCsvImportDialog(text) {
     var app = A(), c = app.ctx(), doc = c.doc;
@@ -769,8 +643,9 @@
       (bad.length ? '<div class="scroll-x"><table class="tbl"><tbody>' + bad.slice(0, 8).map(function (r) { return "<tr><td>Dòng " + r.n + '</td><td class="chi">' + esc(r.errors.join("; ")) + "</td></tr>"; }).join("") + "</tbody></table></div>" : ""),
       '<button type="button" class="btn" data-close>Huỷ</button><button type="button" class="btn primary" data-do' + (ok.length - dup.length ? "" : " disabled") + ">Nhập</button>");
     d.el.querySelector("[data-do]").addEventListener("click", function () {
-      var before = app.ctx().doc, n = 0;
-      app.apply(function (dd) { var r = QL.csv.applyImport(dd, res, {}); n = r.added; return r.doc; }, "Đã nhập " + (ok.length - dup.length) + " giao dịch", function () { return before; });
+      var before = app.ctx().doc, after = null;
+      app.apply(function (dd) { before = dd; after = QL.csv.applyImport(dd, res, {}).doc; return after; }, "Đã nhập " + (ok.length - dup.length) + " giao dịch",
+        function (dd) { return after ? QL.model.revert(dd, before, after) : dd; });   // hàm ngược (bia mộ), không khôi phục ảnh chụp
       d.close(true);
     });
   }
@@ -863,7 +738,7 @@
   QL.dialogs = {
     tx: openTxDialog, person: openPersonDialog, account: openAccountDialog, category: openCategoryDialog,
     deposit: openDepositDialog, closeDeposit: openCloseDepositDialog, settle: openSettleDialog, bill: openBillDialog,
-    budget: openBudgetDialog, recurring: openRecurringDialog, importText: openImportTextDialog, importCsv: openCsvImportDialog, restore: openRestoreDialog,
+    budget: openBudgetDialog, recurring: openRecurringDialog, importCsv: openCsvImportDialog, restore: openRestoreDialog,
     connectNew: openConnectNew, connectCode: openConnectCode, showCode: showCode, sync: openSyncDialog, help: openHelpDialog, more: openMoreMenu, amtText: amtText,
     // dùng lại ở chung.js (nhóm, khoản chung) và ai.js
     formDialog: formDialog, accountOptions: accountOptions, moneyOf: moneyOf, periodChoices: periodChoices, groupPeople: groupPeople

@@ -69,14 +69,18 @@
     return t;
   }
 
+  /* Bản ghi mặc định mang mốc thời gian CỔ NHẤT: sổ mới mở trên máy khác không được thắng (mới hơn thắng)
+     những gì người dùng đã thật sự sửa — số dư đầu kỳ, tên "Tôi", danh mục đã xoá, cài đặt. */
+  var EPOCH = "1970-01-01T00:00:00.000Z";
   function emptyDoc(now) {
-    var at = now || nowIso();
+    var at = now || EPOCH;
     function stamp(list) { return list.map(function (r) { r.updatedAt = at; return r; }); }
     return {
       schema: SCHEMA,
       settings: {
         updatedAt: at, meId: ME, smallAsThousand: true, defaultAccountId: "a_cash",
-        defaultPartnerIds: [], defaultGroupId: null, theme: "system", lastBackupAt: null
+        defaultPartnerIds: [], defaultGroupId: null, theme: "system", skin: "default", glass: 40, blur: 18, accent: "",
+        density: "comfortable", lastBackupAt: null
       },
       accounts: stamp(defaultAccounts()),
       categories: stamp(defaultCategories()),
@@ -182,6 +186,10 @@
       theme: ["system", "light", "dark"].indexOf(s.theme) !== -1 ? s.theme : "system",
       lastBackupAt: typeof s.lastBackupAt === "string" ? s.lastBackupAt : null
     };
+    // Giao diện (skin, độ trong suốt, màu nhấn, mật độ): theme.js là nơi duy nhất biết giá trị nào hợp lệ.
+    var look = QL.theme ? QL.theme.clean(s) : { skin: "default", glass: 40, blur: 18, accent: "", density: "comfortable" };
+    doc.settings.skin = look.skin; doc.settings.glass = look.glass; doc.settings.blur = look.blur;
+    doc.settings.accent = look.accent; doc.settings.density = look.density;
 
     /* gom bản ghi hợp lệ, id duy nhất */
     function clean(coll, fn) {
@@ -321,6 +329,35 @@
     return d;
   }
 
+  /**
+   * Hàm NGƯỢC của một thao tác đã đưa sổ từ `before` sang `after`, áp lên sổ hiện tại `cur`:
+   * bản ghi thao tác đã thêm → xoá (để bia mộ); đã sửa hoặc đã xoá → trả bản cũ với updatedAt MỚI.
+   * Bản ghi thao tác không đụng tới thì giữ nguyên như `cur`. Không bao giờ là "khôi phục ảnh chụp":
+   * kết quả luôn mới hơn nên thắng khi gộp với thiết bị khác. revert(cur, next, cur) = "đưa sổ về đúng `next`".
+   */
+  function revert(cur, before, after, now) {
+    var at = now || nowIso(), d = copyDoc(cur), tb = {};
+    function same(x, y) { return x === y || (!!x && !!y && JSON.stringify(x) === JSON.stringify(y)); }
+    function stamp(r) { var x = {}; for (var k in r) x[k] = r[k]; x.updatedAt = at; return x; }
+    COLLECTIONS.forEach(function (coll) {
+      var b = {}, a = {}, t = {}, out = [], seen = {}, k;
+      (before[coll] || []).forEach(function (r) { b[r.id] = r; });
+      (after[coll] || []).forEach(function (r) { a[r.id] = r; });
+      for (k in (cur.tombstones[coll] || {})) t[k] = cur.tombstones[coll][k];
+      (cur[coll] || []).forEach(function (r) {
+        seen[r.id] = true;
+        if (same(a[r.id], b[r.id])) { out.push(r); return; }
+        if (!b[r.id]) { t[r.id] = at; return; }
+        out.push(stamp(b[r.id]));
+      });
+      Object.keys(b).forEach(function (id) { if (!seen[id] && !a[id]) { out.push(stamp(b[id])); delete t[id]; } });
+      d[coll] = out; tb[coll] = t;
+    });
+    d.tombstones = tb;
+    if (!same(before.settings, after.settings)) d.settings = stamp(before.settings);
+    return d;
+  }
+
   /** Xoá một bản ghi và để lại bia mộ (để thiết bị khác biết đây là XOÁ chứ không phải chưa có). */
   function remove(doc, coll, id, now) {
     var at = now || nowIso();
@@ -413,12 +450,14 @@
     var rule = find(doc.recurring, ruleId);
     if (!rule) throw new Error("Không có quy tắc định kỳ");
     var tx = {
-      id: uid("t"), type: rule.type, date: dueOn, amount: (patch && patch.amount) || rule.amount,
+      id: recurringTxId(rule.id, dueOn), type: rule.type, date: dueOn, amount: (patch && patch.amount) || rule.amount,
       categoryId: rule.categoryId, accountId: rule.accountId, note: rule.note || rule.name, tags: [], recurringId: rule.id
     };
     var d = upsert(doc, "transactions", tx, at);
     return markRecurringDone(d, ruleId, dueOn, at);
   }
+  /** Id tất định cho giao dịch sinh từ một lần đến hạn: hai thiết bị cùng xác nhận chỉ ra MỘT giao dịch sau khi gộp. */
+  function recurringTxId(ruleId, dueOn) { return "t_" + String(ruleId).replace(/[^A-Za-z0-9]+/g, "") + "_" + String(dueOn).replace(/-/g, ""); }
   function markRecurringDone(doc, ruleId, dueOn, now) {
     var rule = find(doc.recurring, ruleId);
     var r = {}; for (var k in rule) r[k] = rule[k];
@@ -506,7 +545,7 @@
     uid: uid, nowIso: nowIso, emptyDoc: emptyDoc, defaultCategories: defaultCategories, defaultAccounts: defaultAccounts,
     emptyTombstones: emptyTombstones, find: find, isInt: isInt,
     validateTx: validateTx, normalize: normalize, upsert: upsert, remove: remove, removePerson: removePerson, setSettings: setSettings,
-    openDeposit: openDeposit, closeDeposit: closeDeposit, addSample: addSample, removeSample: removeSample, SAMPLE_TAG: SAMPLE_TAG, confirmRecurring: confirmRecurring, markRecurringDone: markRecurringDone
+    openDeposit: openDeposit, closeDeposit: closeDeposit, addSample: addSample, removeSample: removeSample, SAMPLE_TAG: SAMPLE_TAG, revert: revert, recurringTxId: recurringTxId, EPOCH: EPOCH, confirmRecurring: confirmRecurring, markRecurringDone: markRecurringDone
   };
   if (typeof module !== "undefined" && module.exports) module.exports = QL.model;
 })(typeof globalThis !== "undefined" ? globalThis : this);
